@@ -2,81 +2,106 @@
   'use strict';
 
   const canvas = document.getElementById('battlefield');
-  if (!canvas) throw new Error('No se encontró el canvas #battlefield');
-  const ctx = canvas.getContext('2d');
-  const energyEl = document.getElementById('energy');
-  const towersEl = document.getElementById('towersLeft');
-  const hordeEl = document.getElementById('hordeCount');
-  const statusEl = document.getElementById('statusText');
-  const messageEl = document.getElementById('message');
-  const pauseBtn = document.getElementById('pauseBtn');
-  const restartBtn = document.getElementById('restartBtn');
+  if (!canvas) throw new Error('No se encontró el campo de batalla');
+  const ctx = canvas.getContext('2d', { alpha: false });
+  const $ = (id) => document.getElementById(id);
+  const energyEl = $('energy');
+  const towersEl = $('towersLeft');
+  const hordeEl = $('hordeCount');
+  const statusEl = $('statusText');
+  const messageEl = $('message');
+  const pauseBtn = $('pauseBtn');
+  const restartBtn = $('restartBtn');
   const cards = [...document.querySelectorAll('.unit-card')];
 
-  // NIVEL 1: El camino del jardín. Valores equilibrados para el primer prototipo.
   const UNIT_TYPES = {
-    walker: { name: 'Caminante', cost: 25, hp: 125, speed: 34, damage: 23, rate: 0.95, range: 25, emoji: '🧟', size: 23, color: '#8fc66a' },
-    runner: { name: 'Corredor', cost: 45, hp: 82, speed: 72, damage: 16, rate: 0.58, range: 23, emoji: '🏃‍♂️', size: 21, color: '#e3bd54' },
-    brute:  { name: 'Blindado', cost: 70, hp: 255, speed: 23, damage: 43, rate: 1.25, range: 31, emoji: '🧟‍♂️', size: 28, color: '#6e9b9b' },
-    giant:  { name: 'Gigante', cost: 150, hp: 570, speed: 16, damage: 82, rate: 1.5, range: 40, emoji: '👹', size: 36, color: '#b77bba' }
+    walker:  { name: 'Caminante', cost: 25, hp: 180, speed: 47, damage: 27, rate: 1.00, reach: 38, height: 112, width: 66, color: '#8bbd61' },
+    runner:  { name: 'Corredor', cost: 45, hp: 118, speed: 86, damage: 18, rate: 0.58, reach: 34, height: 106, width: 58, color: '#a8c66b' },
+    armored: { name: 'Blindado', cost: 70, hp: 390, speed: 31, damage: 49, rate: 1.34, reach: 44, height: 130, width: 82, color: '#8b9b8b' },
+    giant:   { name: 'Gigante', cost: 150, hp: 900, speed: 22, damage: 108, rate: 1.55, reach: 55, height: 168, width: 108, color: '#83a65e' }
   };
 
-  // Las defensas no son iguales: cada una tiene un patrón de ataque propio.
   const TOWER_BLUEPRINTS = [
-    { name: 'Puesto arquero', short: 'ARQUERO', emoji: '🏹', hp: 125, range: 150, damage: 13, rate: 0.82, reward: 50, color: '#8b6844', attack: 'arrow' },
-    { name: 'Torre francotirador', short: 'FRANCOTIRADOR', emoji: '🎯', hp: 155, range: 235, damage: 34, rate: 1.55, reward: 60, color: '#7b7657', attack: 'snipe' },
-    { name: 'Cañón', short: 'CAÑÓN', emoji: '💣', hp: 190, range: 155, damage: 29, rate: 1.65, reward: 85, color: '#596b78', attack: 'splash' },
-    { name: 'Torre mágica', short: 'MAGA', emoji: '🪄', hp: 205, range: 190, damage: 19, rate: 0.95, reward: 110, color: '#8263a4', attack: 'magic' },
-    { name: 'Fortaleza', short: 'FORTALEZA', emoji: '🏰', hp: 285, range: 205, damage: 17, rate: 0.82, reward: 175, color: '#9a6549', attack: 'volley' }
+    { name: 'Torre arquera', short: 'ARQUERO', type: 'archer', hp: 165, range: 285, damage: 15, rate: 1.75, reward: 55, width: 94, height: 130, color: '#9c704a', attack: 'arrow', slot: 0.205 },
+    { name: 'Torre francotiradora', short: 'FRANCOTIRADOR', type: 'sniper', hp: 225, range: 420, damage: 31, rate: 2.35, reward: 70, width: 100, height: 164, color: '#75818e', attack: 'sniper', slot: 0.385 },
+    { name: 'Cañón', short: 'CAÑÓN', type: 'cannon', hp: 270, range: 350, damage: 29, rate: 2.75, reward: 90, width: 112, height: 104, color: '#647181', attack: 'cannon', slot: 0.565 },
+    { name: 'Torre mágica', short: 'MAGA', type: 'magic', hp: 300, range: 345, damage: 23, rate: 1.65, reward: 120, width: 106, height: 174, color: '#9877bd', attack: 'magic', slot: 0.745 },
+    { name: 'Fortaleza', short: 'FORTALEZA', type: 'fortress', hp: 590, range: 365, damage: 18, rate: 1.10, reward: 0, width: 182, height: 194, color: '#8e765f', attack: 'volley', slot: 0.905 }
   ];
 
-  const BASE_MAX_HP = 620;
-  const START_ENERGY = 100;
-  const MAX_UNITS = 35;
-  const CHEAPEST_UNIT = Math.min(...Object.values(UNIT_TYPES).map(u => u.cost));
+  const MAX_UNITS = 32;
+  const CHEAPEST_UNIT = 25;
+  let W = 900, H = 300, dpr = 1, S = 0.65;
+  let energy = 100, units = [], towers = [], projectiles = [], particles = [], floatingTexts = [];
+  let elapsed = 0, lastFrame = 0, paused = false, ended = false, outcome = '';
+  let spawnCooldown = Object.create(null), messageTimer = 0, finishTimer = 0, shake = 0;
+  let backgroundSeed = 0;
 
-  let W = 900, H = 420, dpr = 1, previousWidth = 900;
-  let energy = START_ENERGY;
-  let units = [], towers = [], projectiles = [], particles = [], floatingTexts = [];
-  let lastFrame = 0, paused = false, ended = false, outcome = '';
-  let spawnCooldown = Object.create(null);
-  let messageTimer = null;
-  let elapsed = 0;
-  const base = { x: 0, hp: BASE_MAX_HP, maxHp: BASE_MAX_HP };
-
-  const roadY = () => H * 0.58;
-  const scale = () => Math.max(0.48, W / 900);
+  const roadY = () => H * 0.755;
+  const sc = () => S;
+  const rand = (n) => {
+    const x = Math.sin(n * 127.1 + 311.7) * 43758.5453;
+    return x - Math.floor(x);
+  };
 
   function resize() {
     const rect = canvas.getBoundingClientRect();
-    const oldWidth = W;
+    const oldW = W || rect.width || 900;
     W = Math.max(320, rect.width || 900);
-    H = Math.max(210, rect.height || 320);
+    H = Math.max(130, rect.height || 280);
     dpr = Math.min(window.devicePixelRatio || 1, 2);
+    S = Math.max(0.48, Math.min(W / 1180, H / 420));
     canvas.width = Math.round(W * dpr);
     canvas.height = Math.round(H * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    base.x = W - 58 * scale();
-    if (oldWidth > 0 && oldWidth !== W) {
-      const ratio = W / oldWidth;
-      units.forEach(u => { u.x *= ratio; });
-      projectiles.forEach(p => { p.x *= ratio; });
-      particles.forEach(p => { p.x *= ratio; });
-      floatingTexts.forEach(t => { t.x *= ratio; });
-    }
+    const ratio = W / oldW;
+    units.forEach(u => { u.x *= ratio; });
+    projectiles.forEach(p => { p.x *= ratio; });
+    particles.forEach(p => { p.x *= ratio; });
+    floatingTexts.forEach(t => { t.x *= ratio; });
     towers.forEach(t => { t.x = W * t.slot; });
-    previousWidth = W;
+    backgroundSeed = Math.floor(W / 2);
+    drawPortraits();
   }
 
   if ('ResizeObserver' in window) new ResizeObserver(resize).observe(canvas);
   else window.addEventListener('resize', resize);
-  resize();
 
   function showMessage(text, duration = 1900) {
     messageEl.textContent = text;
     messageEl.classList.add('show');
-    if (messageTimer) clearTimeout(messageTimer);
-    messageTimer = setTimeout(() => messageEl.classList.remove('show'), duration);
+    window.clearTimeout(messageTimer);
+    messageTimer = window.setTimeout(() => messageEl.classList.remove('show'), duration);
+  }
+
+  function makeTowers() {
+    return TOWER_BLUEPRINTS.map((b, i) => ({
+      ...b, x: W * b.slot, hp: b.hp, maxHp: b.hp,
+      cooldown: 0.6 + i * 0.16, hitFlash: 0, rewarded: false, destroyedAt: 0
+    }));
+  }
+
+  function reset() {
+    window.clearTimeout(finishTimer);
+    energy = 100;
+    units = [];
+    towers = makeTowers();
+    projectiles = [];
+    particles = [];
+    floatingTexts = [];
+    elapsed = 0;
+    paused = false;
+    ended = false;
+    outcome = '';
+    shake = 0;
+    spawnCooldown = Object.create(null);
+    pauseBtn.textContent = 'Ⅱ';
+    pauseBtn.setAttribute('aria-label', 'Pausar partida');
+    statusEl.textContent = 'Despliega tu horda';
+    $('tipText').textContent = 'Consejo: combina unidades para abrirte paso.';
+    messageEl.classList.remove('show');
+    showMessage('EL CEMENTERIO MALDITO · ¡Derriba las defensas!', 3000);
+    syncUI();
   }
 
   function liveTowers() { return towers.filter(t => t.hp > 0); }
@@ -86,75 +111,32 @@
     towersEl.textContent = liveTowers().length;
     hordeEl.textContent = units.length;
     cards.forEach(card => {
-      const unit = UNIT_TYPES[card.dataset.unit];
-      card.disabled = ended || paused || energy < unit.cost || units.length >= MAX_UNITS;
+      const spec = UNIT_TYPES[card.dataset.unit];
+      card.disabled = ended || paused || energy < spec.cost || units.length >= MAX_UNITS;
     });
     if (!ended && !paused) {
-      const remaining = liveTowers().length;
-      statusEl.textContent = remaining > 0 ? `¡Quedan ${remaining} defensas!` : '¡LA BASE ESTÁ A TU ALCANCE!';
+      const count = liveTowers().length;
+      statusEl.textContent = count ? `Quedan ${count} defensas enemigas` : '¡LA FORTALEZA ESTÁ CAYENDO!';
     }
-  }
-
-  function makeTowers() {
-    const slots = [0.19, 0.35, 0.51, 0.67, 0.82];
-    return TOWER_BLUEPRINTS.map((blueprint, index) => ({
-      ...blueprint,
-      slot: slots[index],
-      x: W * slots[index],
-      hp: blueprint.hp,
-      maxHp: blueprint.hp,
-      cooldown: 0.5 + index * 0.19,
-      rewarded: false,
-      hitFlash: 0
-    }));
-  }
-
-  function reset() {
-    energy = START_ENERGY;
-    units = [];
-    projectiles = [];
-    particles = [];
-    floatingTexts = [];
-    towers = makeTowers();
-    base.hp = BASE_MAX_HP;
-    paused = false;
-    ended = false;
-    outcome = '';
-    elapsed = 0;
-    spawnCooldown = Object.create(null);
-    pauseBtn.textContent = 'Ⅱ';
-    statusEl.textContent = '¡Despliega tu horda!';
-    messageEl.classList.remove('show');
-    showMessage('NIVEL 1 · ¡Derriba las 5 torres y destruye la base!', 3000);
-    syncUI();
   }
 
   function spawn(type) {
-    const template = UNIT_TYPES[type];
-    if (!template || ended || paused) return;
-    if (units.length >= MAX_UNITS) { showMessage('¡Tu horda está completa!'); return; }
-    if (energy < template.cost) { showMessage('No tienes energía suficiente'); return; }
-    const now = elapsed;
-    if (now - (spawnCooldown[type] ?? -99) < 0.48) {
-      showMessage('¡Espera un instante para invocar otro!');
-      return;
-    }
-    energy -= template.cost;
-    spawnCooldown[type] = now;
-    const s = scale();
+    const spec = UNIT_TYPES[type];
+    if (!spec || ended || paused) return;
+    if (units.length >= MAX_UNITS) { showMessage('¡La horda está completa!'); return; }
+    if (energy < spec.cost) { showMessage('No tienes energía suficiente'); return; }
+    if (elapsed - (spawnCooldown[type] ?? -10) < 0.34) return;
+    energy -= spec.cost;
+    spawnCooldown[type] = elapsed;
+    const offset = units.length % 4;
     units.push({
-      ...template,
-      type,
-      x: 30 * s,
-      y: roadY() + (Math.random() - 0.5) * 8 * s,
-      maxHp: template.hp,
-      attackCooldown: 0.15 + Math.random() * 0.25,
-      slowTimer: 0,
-      flash: 0,
-      id: `${now.toFixed(3)}-${Math.random().toString(36).slice(2, 8)}`
+      ...spec, type, x: 36 * S - offset * 9 * S, y: roadY(),
+      maxHp: spec.hp, attackCooldown: 0.25 + Math.random() * 0.25,
+      slowTimer: 0, flash: 0, phase: Math.random() * Math.PI * 2,
+      id: `${elapsed.toFixed(3)}-${Math.random().toString(36).slice(2, 8)}`
     });
-    addFloatText(35 * s, roadY() - 36 * s, `-${template.cost} ⚡`, '#ffe17a');
-    showMessage(`${template.name} ¡a la batalla!`);
+    addFloatText(54 * S, roadY() - 96 * S, `−${spec.cost} ✦`, '#ffe08a');
+    showMessage(`${spec.name.toUpperCase()} · ¡A LA BATALLA!`, 1200);
     syncUI();
   }
 
@@ -163,26 +145,22 @@
     if (ended) return;
     paused = !paused;
     pauseBtn.textContent = paused ? '▶' : 'Ⅱ';
+    pauseBtn.setAttribute('aria-label', paused ? 'Continuar partida' : 'Pausar partida');
     statusEl.textContent = paused ? 'PARTIDA EN PAUSA' : '¡La batalla continúa!';
-    showMessage(paused ? 'PAUSA' : '¡A por ellos!');
+    showMessage(paused ? 'PAUSA' : '¡A POR ELLOS!', 1200);
     syncUI();
   });
   restartBtn.addEventListener('click', reset);
 
-  function addFloatText(x, y, text, color = '#ffffff') {
+  function addFloatText(x, y, text, color = '#fff') {
     floatingTexts.push({ x, y, text, color, life: 1.0, maxLife: 1.0 });
   }
 
-  function burst(x, y, emoji = '💥', count = 7) {
-    particles.push({ x, y, emoji, life: 0.55, maxLife: 0.55, size: 21 * scale() });
+  function burst(x, y, color = '#ffd36b', count = 8, strength = 1) {
     for (let i = 0; i < count; i++) {
-      const angle = Math.random() * Math.PI * 2;
-      const speed = (22 + Math.random() * 68) * scale();
-      particles.push({
-        x, y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed,
-        life: 0.35 + Math.random() * 0.35, maxLife: 0.7,
-        size: (3 + Math.random() * 4) * scale(), color: ['#ffdf61', '#ff8a50', '#f7f3c0'][i % 3]
-      });
+      const a = rand(i + elapsed * 19 + x) * Math.PI * 2;
+      const speed = (28 + rand(i + x * 0.17) * 82) * S * strength;
+      particles.push({ x, y, vx: Math.cos(a) * speed, vy: Math.sin(a) * speed - 15 * S, life: 0.35 + rand(i + y) * 0.42, maxLife: 0.77, size: (2.5 + rand(i + 80) * 4.5) * S, color });
     }
   }
 
@@ -194,101 +172,92 @@
     return next;
   }
 
-  function applyDamageToUnit(unit, damage, color = '#ff8b72') {
+  function applyDamageToUnit(unit, damage, color = '#ff8b78') {
     if (!unit || unit.hp <= 0) return;
     unit.hp -= damage;
-    unit.flash = 0.12;
+    unit.flash = 0.16;
     if (unit.hp <= 0) {
       unit.hp = 0;
-      burst(unit.x, roadY() - 10 * scale(), '💨', 4);
-      addFloatText(unit.x, roadY() - 35 * scale(), '¡KO!', color);
+      burst(unit.x, roadY() - unit.height * S * 0.35, '#a9c77b', 8, 0.7);
+      addFloatText(unit.x, roadY() - unit.height * S - 18 * S, '¡KO!', color);
     }
   }
 
   function damageTower(tower, damage, sourceX) {
     if (tower.hp <= 0) return;
     tower.hp = Math.max(0, tower.hp - damage);
-    tower.hitFlash = 0.12;
+    tower.hitFlash = 0.14;
     if (tower.hp <= 0 && !tower.rewarded) {
       tower.rewarded = true;
+      tower.destroyedAt = elapsed;
       energy += tower.reward;
-      burst(tower.x, roadY() - 14 * scale(), '💥', 12);
-      addFloatText(tower.x, roadY() - 60 * scale(), `+${tower.reward} ⚡`, '#ffe36b');
-      showMessage(`¡${tower.name} destruida! +${tower.reward} energía`, 2400);
+      burst(tower.x, roadY() - 20 * S, '#ffbf65', 22, 1.55);
+      addFloatText(tower.x, roadY() - tower.height * S - 18 * S, tower.reward ? `+${tower.reward} ✦` : '¡DESTRUIDA!', '#ffe27d');
+      shake = 0.42;
+      showMessage(tower.reward ? `${tower.name.toUpperCase()} DESTRUIDA · +${tower.reward} ENERGÍA` : '¡FORTALEZA DESTRUIDA! ¡VICTORIA!', 2600);
+      if (tower.type === 'fortress') {
+        finishTimer = window.setTimeout(() => finishGame('victory'), 850);
+      }
       syncUI();
     } else {
-      burst((tower.x + sourceX) / 2, roadY() - 8 * scale(), '✨', 2);
+      burst((tower.x + sourceX) / 2, roadY() - 20 * S, '#e8d4a5', 3, 0.4);
     }
   }
 
   function makeProjectile(tower, target, damage, options = {}) {
-    const s = scale();
+    const muzzle = tower.type === 'cannon' ? -tower.height * S * 0.52 : -tower.height * S * 0.78;
     projectiles.push({
-      x: tower.x,
-      y: roadY() - 35 * s,
-      target,
-      damage,
-      speed: (options.speed || 410) * s,
-      color: options.color || '#ffe16b',
-      emoji: options.emoji || '•',
-      radius: (options.radius || 0) * s,
+      x: tower.x - (tower.type === 'fortress' ? 18 : 0) * S,
+      y: roadY() + muzzle,
+      target, damage, speed: (options.speed || 420) * S,
+      color: options.color || '#ffe08a', type: options.type || 'arrow',
+      radius: (options.radius || 0) * S,
       splashDamage: options.splashDamage || 0,
       chainDamage: options.chainDamage || 0,
-      slow: options.slow || 0,
-      kind: options.kind || 'normal'
+      slow: options.slow || 0
     });
   }
 
   function towerShoot(tower) {
-    const s = scale();
     const candidates = units
-      .filter(u => u.hp > 0 && u.x < tower.x && tower.x - u.x <= tower.range * s)
+      .filter(u => u.hp > 0 && u.x < tower.x && tower.x - u.x <= tower.range * S)
       .sort((a, b) => b.x - a.x);
-    if (!candidates.length) return;
+    if (!candidates.length) return false;
     const target = candidates[0];
-
-    switch (tower.attack) {
-      case 'arrow': // Flechas frecuentes a un solo objetivo.
-        makeProjectile(tower, target, tower.damage, { speed: 500, color: '#ffe08a', emoji: '➶' });
-        break;
-      case 'snipe': // Disparo lento, pero muy potente y de largo alcance.
-        makeProjectile(tower, target, tower.damage, { speed: 620, color: '#ff6d62', emoji: '✦' });
-        break;
-      case 'splash': // El cañón golpea a varios zombis cercanos.
-        makeProjectile(tower, target, tower.damage, { speed: 300, color: '#ffb65c', emoji: '●', radius: 62, splashDamage: Math.round(tower.damage * 0.72), kind: 'cannon' });
-        break;
-      case 'magic': // La magia daña al objetivo y salta a otro zombi.
-        makeProjectile(tower, target, tower.damage, { speed: 380, color: '#d5a6ff', emoji: '✧', chainDamage: 10, slow: 1.15, kind: 'magic' });
-        break;
-      case 'volley': // La fortaleza lanza dos proyectiles por descarga.
-        candidates.slice(0, 2).forEach((u, i) => makeProjectile(tower, u, tower.damage, { speed: 450, color: '#ff9b6b', emoji: i === 0 ? '➶' : '➶' }));
-        break;
+    if (tower.attack === 'arrow') {
+      makeProjectile(tower, target, tower.damage, { speed: 520, color: '#f8d38a', type: 'arrow' });
+    } else if (tower.attack === 'sniper') {
+      makeProjectile(tower, target, tower.damage, { speed: 680, color: '#ff876f', type: 'sniper' });
+    } else if (tower.attack === 'cannon') {
+      makeProjectile(tower, target, tower.damage, { speed: 310, color: '#ffb15f', type: 'cannon', radius: 105, splashDamage: Math.round(tower.damage * 0.62) });
+    } else if (tower.attack === 'magic') {
+      makeProjectile(tower, target, tower.damage, { speed: 390, color: '#c4a1ff', type: 'magic', chainDamage: 13, slow: 1.35 });
+    } else {
+      candidates.slice(0, 2).forEach((u, i) => makeProjectile(tower, u, tower.damage, { speed: 500, color: '#ffbc78', type: i ? 'bolt2' : 'bolt' }));
     }
+    return true;
   }
 
-  function impactProjectile(projectile) {
-    const target = projectile.target;
+  function impactProjectile(p) {
+    const target = p.target;
     if (!target || target.hp <= 0 || !units.includes(target)) return;
-    applyDamageToUnit(target, projectile.damage);
-    if (projectile.slow) target.slowTimer = Math.max(target.slowTimer, projectile.slow);
-    if (projectile.chainDamage > 0) {
-      const secondary = units
-        .filter(u => u !== target && u.hp > 0 && Math.abs(u.x - target.x) < 75 * scale())
+    applyDamageToUnit(target, p.damage);
+    if (p.slow) target.slowTimer = Math.max(target.slowTimer, p.slow);
+    if (p.chainDamage) {
+      const second = units.filter(u => u !== target && u.hp > 0 && Math.abs(u.x - target.x) < 112 * S)
         .sort((a, b) => Math.abs(a.x - target.x) - Math.abs(b.x - target.x))[0];
-      if (secondary) applyDamageToUnit(secondary, projectile.chainDamage, '#d8a4ff');
+      if (second) applyDamageToUnit(second, p.chainDamage, '#d5b2ff');
     }
-    if (projectile.splashDamage > 0) {
-      units.forEach(u => {
-        if (u !== target && u.hp > 0 && Math.abs(u.x - target.x) <= projectile.radius) {
-          applyDamageToUnit(u, projectile.splashDamage, '#ffbd66');
-        }
-      });
+    if (p.splashDamage) {
+      units.forEach(u => { if (u !== target && u.hp > 0 && Math.abs(u.x - target.x) <= p.radius) applyDamageToUnit(u, p.splashDamage, '#ffbd70'); });
+      burst(target.x, roadY() - 18 * S, '#ffb15f', 15, 1.25);
+    } else {
+      burst(target.x, roadY() - 35 * S, p.type === 'magic' ? '#d1a8ff' : '#ffe09a', 5, 0.65);
     }
-    burst(target.x, roadY() - 15 * scale(), projectile.kind === 'magic' ? '✨' : '💥', 3);
   }
 
   function updateUnits(dt) {
-    const s = scale();
+    const s = S;
     units.forEach(unit => {
       if (unit.hp <= 0) return;
       unit.attackCooldown -= dt;
@@ -296,30 +265,21 @@
       unit.slowTimer = Math.max(0, unit.slowTimer - dt);
       const targetTower = getNextTower(unit);
       if (targetTower) {
-        const attackDistance = (unit.range + 19) * s;
-        if (targetTower.x - unit.x <= attackDistance) {
+        const stopAt = targetTower.x - targetTower.width * s * 0.43 - unit.width * s * 0.30;
+        if (unit.x >= stopAt) {
           if (unit.attackCooldown <= 0) {
             damageTower(targetTower, unit.damage, unit.x);
             unit.attackCooldown = unit.rate;
           }
         } else {
-          const slowMultiplier = unit.slowTimer > 0 ? 0.48 : 1;
-          unit.x += unit.speed * s * slowMultiplier * dt;
+          const slow = unit.slowTimer > 0 ? 0.52 : 1;
+          unit.x = Math.min(stopAt, unit.x + unit.speed * s * slow * dt);
         }
       } else {
-        const baseFront = base.x - 43 * s;
-        if (unit.x < baseFront) {
-          const slowMultiplier = unit.slowTimer > 0 ? 0.48 : 1;
-          unit.x += unit.speed * s * slowMultiplier * dt;
-        } else if (unit.attackCooldown <= 0) {
-          base.hp = Math.max(0, base.hp - unit.damage);
-          unit.attackCooldown = unit.rate;
-          burst(base.x - 36 * s, roadY(), '💥', 3);
-          addFloatText(base.x - 35 * s, roadY() - 40 * s, `-${unit.damage}`, '#fff09a');
-          if (base.hp <= 0) finishGame('victory');
-        }
+        // La fortaleza es la última defensa; al caer, la partida termina.
+        unit.x = Math.min(W + 30 * s, unit.x + unit.speed * s * dt);
       }
-      unit.y = roadY() + Math.sin(elapsed * 5 + unit.x * 0.035) * 2.5 * s;
+      unit.y = roadY() + Math.sin(elapsed * 5.2 + unit.phase) * 1.5 * s;
     });
     units = units.filter(u => u.hp > 0);
   }
@@ -330,10 +290,8 @@
       tower.cooldown -= dt;
       tower.hitFlash = Math.max(0, tower.hitFlash - dt);
       if (tower.cooldown <= 0) {
-        const before = projectiles.length;
-        towerShoot(tower);
-        if (projectiles.length > before) tower.cooldown = tower.rate;
-        else tower.cooldown = 0.12;
+        if (towerShoot(tower)) tower.cooldown = tower.rate;
+        else tower.cooldown = 0.14;
       }
     });
   }
@@ -341,16 +299,14 @@
   function updateProjectiles(dt) {
     projectiles = projectiles.filter(p => {
       if (!p.target || p.target.hp <= 0 || !units.includes(p.target)) return false;
-      const dx = p.target.x - p.x;
-      const dy = (roadY() - 13 * scale()) - p.y;
-      const distance = Math.hypot(dx, dy);
+      const tx = p.target.x;
+      const ty = roadY() - (p.target.height || 100) * S * 0.55;
+      const dx = tx - p.x, dy = ty - p.y;
+      const dist = Math.hypot(dx, dy) || 1;
       const step = p.speed * dt;
-      if (distance <= step + 5 * scale()) {
-        impactProjectile(p);
-        return false;
-      }
-      p.x += (dx / distance) * step;
-      p.y += (dy / distance) * step;
+      if (dist <= step + 5 * S) { impactProjectile(p); return false; }
+      p.x += dx / dist * step;
+      p.y += dy / dist * step;
       return true;
     });
   }
@@ -361,19 +317,18 @@
     outcome = result;
     if (result === 'victory') {
       statusEl.textContent = '¡VICTORIA!';
-      showMessage('🏆 ¡LA BASE HA CAÍDO! ¡NIVEL COMPLETADO!', 6000);
+      $('tipText').textContent = '¡El Cementerio Maldito ha caído!';
+      showMessage('¡LA FORTALEZA HA CAÍDO! · NIVEL COMPLETADO', 6000);
     } else {
       statusEl.textContent = 'HORDA ELIMINADA';
-      showMessage('💀 La horda fue derrotada. ¡Inténtalo otra vez!', 6000);
+      $('tipText').textContent = 'La horda ha sido derrotada. Vuelve a intentarlo.';
+      showMessage('TE HAS QUEDADO SIN ZOMBIS Y SIN ENERGÍA', 6000);
     }
     syncUI();
   }
 
   function checkDefeat() {
-    if (ended) return;
-    // Si no queda ningún zombi y no alcanza la energía para invocar al más barato,
-    // ya no hay forma de seguir esta misión.
-    if (units.length === 0 && energy < CHEAPEST_UNIT) finishGame('defeat');
+    if (!ended && units.length === 0 && energy < CHEAPEST_UNIT && towers.some(t => t.hp > 0)) finishGame('defeat');
   }
 
   function update(dt) {
@@ -384,186 +339,487 @@
     updateProjectiles(dt);
     particles.forEach(p => {
       p.life -= dt;
-      if (p.vx !== undefined) { p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 95 * scale() * dt; }
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.vy += 150 * S * dt;
     });
     particles = particles.filter(p => p.life > 0);
-    floatingTexts.forEach(t => { t.life -= dt; t.y -= 24 * scale() * dt; });
+    floatingTexts.forEach(t => { t.life -= dt; t.y -= 25 * S * dt; });
     floatingTexts = floatingTexts.filter(t => t.life > 0);
+    shake = Math.max(0, shake - dt);
     checkDefeat();
     syncUI();
   }
 
-  function roundedRect(x, y, width, height, radius, fill) {
-    ctx.fillStyle = fill;
-    ctx.beginPath();
-    ctx.roundRect(x, y, width, height, radius);
-    ctx.fill();
+  // ---------- DIBUJO VECTORIAL DEL ESCENARIO ----------
+  function rr(c, x, y, w, h, r, fill, stroke = null, line = 2) {
+    c.beginPath();
+    c.roundRect(x, y, w, h, r);
+    if (fill) { c.fillStyle = fill; c.fill(); }
+    if (stroke) { c.lineWidth = line; c.strokeStyle = stroke; c.stroke(); }
+  }
+
+  function poly(c, points, fill, stroke = '#17202b', line = 4) {
+    c.beginPath();
+    c.moveTo(points[0][0], points[0][1]);
+    for (let i = 1; i < points.length; i++) c.lineTo(points[i][0], points[i][1]);
+    c.closePath();
+    c.fillStyle = fill; c.fill();
+    if (stroke) { c.lineWidth = line; c.strokeStyle = stroke; c.lineJoin = 'round'; c.stroke(); }
+  }
+
+  function line(c, x1, y1, x2, y2, color, width = 4) {
+    c.beginPath(); c.moveTo(x1, y1); c.lineTo(x2, y2);
+    c.strokeStyle = color; c.lineWidth = width; c.lineCap = 'round'; c.lineJoin = 'round'; c.stroke();
+  }
+
+  function ellipse(c, x, y, rx, ry, fill, stroke = '#18202a', lineWidth = 3) {
+    c.beginPath(); c.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
+    c.fillStyle = fill; c.fill();
+    if (stroke) { c.lineWidth = lineWidth; c.strokeStyle = stroke; c.stroke(); }
   }
 
   function drawBackground() {
-    const s = scale();
-    const y = roadY();
-    ctx.fillStyle = '#a9d879';
-    ctx.fillRect(0, 0, W, H);
-    // Colinas y nubes suaves para dar profundidad al primer nivel.
-    ctx.fillStyle = '#91c86a';
-    ctx.beginPath(); ctx.ellipse(W * 0.20, H * 0.28, W * 0.28, H * 0.18, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.beginPath(); ctx.ellipse(W * 0.82, H * 0.24, W * 0.24, H * 0.16, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = '#d9f0ad';
-    for (let i = 0; i < 4; i++) {
-      const x = ((i * 233 + 70) % W);
-      const cy = H * (0.12 + (i % 2) * 0.08);
-      ctx.beginPath(); ctx.arc(x, cy, 15 * s, 0, Math.PI * 2); ctx.arc(x + 16 * s, cy - 4 * s, 19 * s, 0, Math.PI * 2); ctx.arc(x + 33 * s, cy, 14 * s, 0, Math.PI * 2); ctx.fill();
-    }
-    // Césped moteado.
-    for (let i = 0; i < 58; i++) {
-      const x = (i * 137 + 23) % W;
-      const gy = (i * 67 + 17) % Math.max(1, H);
-      if (Math.abs(gy - y) < 56 * s) continue;
-      ctx.fillStyle = i % 2 ? '#7ebd5e' : '#91c96b';
-      ctx.globalAlpha = 0.48;
-      ctx.beginPath(); ctx.arc(x, gy, (2 + i % 3) * s, 0, Math.PI * 2); ctx.fill();
+    const s = S, y = roadY();
+    const sky = ctx.createLinearGradient(0, 0, 0, H);
+    sky.addColorStop(0, '#202b4b');
+    sky.addColorStop(0.48, '#4a5874');
+    sky.addColorStop(1, '#273b42');
+    ctx.fillStyle = sky; ctx.fillRect(0, 0, W, H);
+
+    // Resplandor lunar y luna.
+    const moonX = W * 0.77, moonY = H * 0.20, moonR = Math.max(18, 38 * s);
+    const glow = ctx.createRadialGradient(moonX, moonY, 2, moonX, moonY, moonR * 3.3);
+    glow.addColorStop(0, '#e5e8d8aa'); glow.addColorStop(1, '#cbd8e000');
+    ctx.fillStyle = glow; ctx.beginPath(); ctx.arc(moonX, moonY, moonR * 3.3, 0, Math.PI * 2); ctx.fill();
+    ellipse(ctx, moonX, moonY, moonR, moonR, '#e5e3c6', '#77809a', 2 * s);
+    ellipse(ctx, moonX + moonR * .34, moonY - moonR * .2, moonR * .76, moonR * .86, '#6c7891', null, 0);
+    ctx.globalAlpha = .45;
+    for (let i = 0; i < 9; i++) {
+      const x = (i * 173 + 49) % W, yy = 16 * s + rand(i + backgroundSeed) * H * .36;
+      const r = (1.2 + rand(i + 30) * 1.5) * s;
+      ellipse(ctx, x, yy, r, r, '#f4e9c8', null, 0);
     }
     ctx.globalAlpha = 1;
-    // Camino principal.
-    const roadH = Math.max(68 * s, H * 0.27);
-    ctx.fillStyle = '#9d8057'; ctx.fillRect(0, y - roadH / 2 + 6 * s, W, roadH);
-    ctx.fillStyle = '#d2b783'; ctx.fillRect(0, y - roadH / 2, W, roadH - 5 * s);
-    ctx.fillStyle = '#e8d4a5'; ctx.fillRect(0, y - roadH / 2 + 5 * s, W, 3 * s);
-    ctx.fillStyle = '#b99b6a'; ctx.fillRect(0, y + roadH / 2 - 7 * s, W, 4 * s);
-    ctx.setLineDash([18 * s, 15 * s]);
-    ctx.strokeStyle = '#f4e5bd'; ctx.lineWidth = 3 * s;
-    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); ctx.setLineDash([]);
-    // Decoración lateral.
-    for (let i = 0; i < 8; i++) {
-      const x = i * W / 7 + 5 * s;
-      ctx.font = `${19 * s}px system-ui`;
-      ctx.fillText(i % 2 ? '🌳' : '🌼', x, y - roadH / 2 - 8 * s);
-      ctx.fillText(i % 2 ? '🌼' : '🌳', x + 18 * s, y + roadH / 2 + 23 * s);
+
+    // Nubes finas.
+    for (let i = 0; i < 4; i++) {
+      const x = ((i * 281 + 90) % (W + 180)) - 60;
+      const cy = H * (.14 + (i % 2) * .10);
+      ctx.fillStyle = '#71809a55';
+      ellipse(ctx, x, cy, 58 * s, 12 * s, '#65748f50', null, 0);
+      ellipse(ctx, x + 30 * s, cy - 5 * s, 38 * s, 15 * s, '#65748f55', null, 0);
     }
-    drawBase();
+
+    // Colinas lejanas.
+    poly(ctx, [[0,H*.48],[W*.13,H*.32],[W*.25,H*.43],[W*.39,H*.29],[W*.54,H*.43],[W*.69,H*.31],[W*.83,H*.44],[W,H*.34],[W,H*.70],[0,H*.70]], '#303c51', null, 0);
+    poly(ctx, [[0,H*.57],[W*.18,H*.43],[W*.32,H*.52],[W*.49,H*.40],[W*.66,H*.54],[W*.83,H*.42],[W,H*.53],[W,H*.75],[0,H*.75]], '#263744', null, 0);
+
+    drawDistantChurch(W * .12, H * .57, s * .76);
+    drawTreeSilhouette(W * .02, H * .64, s * 1.15);
+    drawTreeSilhouette(W * .88, H * .63, s * 1.2);
+    drawTreeSilhouette(W * .97, H * .66, s * .84);
+
+    // Niebla por detrás de lápidas y camino.
+    const mist = ctx.createLinearGradient(0, H * .52, 0, H * .79);
+    mist.addColorStop(0, '#a9b9bd00'); mist.addColorStop(.55, '#b6c6bd27'); mist.addColorStop(1, '#b6c6bd00');
+    ctx.fillStyle = mist; ctx.fillRect(0, H*.5, W, H*.3);
+
+    // Campo y suelo.
+    const ground = ctx.createLinearGradient(0, H*.58, 0, H);
+    ground.addColorStop(0, '#344b3d'); ground.addColorStop(.35, '#263d34'); ground.addColorStop(1, '#17282c');
+    ctx.fillStyle = ground; ctx.fillRect(0, H*.58, W, H*.42);
+
+    // Siluetas de lápidas y rejas en el plano medio.
+    for (let i = 0; i < Math.ceil(W / (95 * s)); i++) {
+      const x = i * 95 * s + 36 * s;
+      if (Math.abs(x - W * .12) < 54 * s || Math.abs(x - W * .77) < 46 * s) continue;
+      const top = H * (.59 + rand(i + 11) * .055);
+      drawGravestone(x, top, (0.72 + rand(i + 15) * .40) * s, i % 3);
+    }
+    drawFence(0, H*.64, W, s);
+
+    // Camino ancho y limpio para leer a las unidades.
+    const pathTop = y - 35 * s, pathBottom = y + 28 * s;
+    ctx.fillStyle = '#16272b88'; ctx.fillRect(0, pathTop + 5*s, W, pathBottom - pathTop + 8*s);
+    const path = ctx.createLinearGradient(0, pathTop, 0, pathBottom);
+    path.addColorStop(0, '#76634e'); path.addColorStop(.20, '#a18a68'); path.addColorStop(.78, '#92785a'); path.addColorStop(1, '#554f40');
+    ctx.fillStyle = path; ctx.fillRect(0, pathTop, W, pathBottom - pathTop);
+    ctx.fillStyle = '#c6ae7c'; ctx.fillRect(0, pathTop, W, 3*s);
+    ctx.fillStyle = '#554a3c'; ctx.fillRect(0, pathBottom - 3*s, W, 4*s);
+    for (let i = 0; i < Math.ceil(W / (90*s)); i++) {
+      const x = (i * 90 + 29) * s;
+      const yy = y + (rand(i + 81) - .5) * 28*s;
+      ellipse(ctx, x, yy, (3 + rand(i+1)*5)*s, (1.4+rand(i+2)*2)*s, i%2?'#645b4b':'#b19a72', null, 0);
+      if (i % 3 === 0) line(ctx, x + 10*s, yy + 5*s, x + 17*s, yy + 7*s, '#544d40', 1.6*s);
+    }
+    // Hierba en los bordes; nunca invade el área útil del camino.
+    for (let i = 0; i < Math.ceil(W / (24*s)); i++) {
+      const x = i * 24*s + rand(i+200)*9*s;
+      for (const edge of [pathTop - 3*s, pathBottom + 3*s]) {
+        line(ctx, x, edge, x - 3*s, edge - (4 + rand(i+30)*7)*s, '#6c9360', 1.8*s);
+        line(ctx, x, edge, x + 4*s, edge - (3 + rand(i+40)*6)*s, '#8ba86b', 1.5*s);
+      }
+    }
+    // Calabazas/faroles como acentos ambientales.
+    drawLantern(W*.31, y - 66*s, s*.58);
+    drawPumpkin(W*.88, y + 18*s, s*.45);
   }
 
-  function drawBase() {
-    const s = scale(), y = roadY();
-    const x = base.x - 39 * s;
-    roundedRect(x, y - 59 * s, 77 * s, 118 * s, 9 * s, '#704a37');
-    roundedRect(x + 7 * s, y - 51 * s, 63 * s, 102 * s, 6 * s, '#aa7750');
-    ctx.font = `${35 * s}px system-ui`;
-    ctx.textAlign = 'center'; ctx.fillText('🏰', base.x, y - 8 * s);
-    ctx.textAlign = 'left';
-    roundedRect(x - 4 * s, y - 77 * s, 85 * s, 9 * s, 4 * s, '#34452d');
-    roundedRect(x - 4 * s, y - 77 * s, 85 * s * Math.max(0, base.hp / base.maxHp), 9 * s, 4 * s, '#65d34d');
-    ctx.font = `bold ${9 * s}px system-ui`; ctx.fillStyle = '#fff'; ctx.textAlign = 'center';
-    ctx.fillText(`BASE ${Math.ceil(base.hp)}/${base.maxHp}`, base.x + 2 * s, y + 74 * s);
-    ctx.textAlign = 'left';
+  function drawDistantChurch(x, y, s) {
+    ctx.save(); ctx.translate(x,y); ctx.scale(s,s);
+    poly(ctx,[[-31,0],[-31,-54],[0,-79],[31,-54],[31,0]],'#1a2935','#18222c',3);
+    poly(ctx,[[-13,-55],[-13,-91],[0,-109],[13,-91],[13,-55]],'#202c3b','#18222c',3);
+    rr(ctx,-7,-73,14,18,3,'#d7c89a','#18222c',2);
+    rr(ctx,-9,-28,18,28,8,'#111e29','#111e29',2);
+    line(ctx,0,-111,0,-125,'#1a2634',3); line(ctx,-8,-118,8,-118,'#1a2634',3);
+    ctx.restore();
   }
 
-  function drawTower(tower) {
-    if (tower.hp <= 0) {
-      const s = scale(), y = roadY();
-      ctx.fillStyle = '#77634b'; ctx.globalAlpha = 0.6;
-      ctx.fillRect(tower.x - 18 * s, y + 20 * s, 36 * s, 9 * s);
-      ctx.globalAlpha = 1;
-      ctx.font = `${17 * s}px system-ui`; ctx.textAlign = 'center'; ctx.fillText('🪵', tower.x, y + 8 * s); ctx.textAlign = 'left';
-      return;
+  function drawTreeSilhouette(x, y, s) {
+    ctx.save(); ctx.translate(x,y); ctx.scale(s,s);
+    line(ctx,0,0,5,-122,'#1b2b31',13);
+    line(ctx,4,-79,-31,-126,'#1b2b31',8); line(ctx,-31,-126,-52,-147,'#1b2b31',4);
+    line(ctx,3,-91,35,-132,'#1b2b31',7); line(ctx,35,-132,55,-151,'#1b2b31',4);
+    line(ctx,0,-52,-23,-76,'#1b2b31',7); line(ctx,0,-52,27,-76,'#1b2b31',6);
+    ctx.restore();
+  }
+
+  function drawGravestone(x, y, s, kind) {
+    ctx.save(); ctx.translate(x,y); ctx.scale(s,s);
+    const c = ['#657177','#77766e','#626d72'][kind];
+    if (kind === 0) rr(ctx,-13,-30,26,32,8,c,'#26343a',2.5);
+    else if (kind === 1) poly(ctx,[[-14,0],[-14,-25],[-7,-35],[7,-35],[14,-25],[14,0]],c,'#26343a',2.5);
+    else poly(ctx,[[-15,0],[-15,-25],[0,-39],[15,-25],[15,0]],c,'#26343a',2.5);
+    line(ctx,-7,-21,7,-21,'#aeb6aa',1.5);
+    ctx.restore();
+  }
+
+  function drawFence(x, y, width, s) {
+    ctx.save(); ctx.globalAlpha = .44; ctx.strokeStyle = '#1c2c32'; ctx.lineWidth = 2.4*s;
+    ctx.beginPath(); ctx.moveTo(x,y); ctx.lineTo(x+width,y); ctx.stroke();
+    for (let xx=x; xx<x+width; xx+=26*s) {
+      line(ctx,xx,y+13*s,xx,y-20*s,'#1b2b32',2.4*s);
+      poly(ctx,[[xx-4*s,y-18*s],[xx,y-27*s],[xx+4*s,y-18*s]],'#1b2b32',null,0);
     }
-    const s = scale(), y = roadY();
-    ctx.fillStyle = '#684d37'; ctx.fillRect(tower.x - 18 * s, y - 34 * s, 36 * s, 68 * s);
-    ctx.fillStyle = tower.color; ctx.fillRect(tower.x - 22 * s, y - 41 * s, 44 * s, 14 * s);
-    ctx.fillStyle = '#e7d6a4'; ctx.fillRect(tower.x - 13 * s, y - 23 * s, 26 * s, 45 * s);
-    ctx.font = `${24 * s}px system-ui`; ctx.textAlign = 'center';
-    ctx.fillText(tower.emoji, tower.x, y - 43 * s);
-    ctx.fillStyle = '#263b26'; ctx.fillRect(tower.x - 23 * s, y - 58 * s, 46 * s, 5 * s);
-    ctx.fillStyle = tower.hp / tower.maxHp > 0.35 ? '#70d64d' : '#f2a33e';
-    ctx.fillRect(tower.x - 23 * s, y - 58 * s, 46 * s * Math.max(0, tower.hp / tower.maxHp), 5 * s);
-    if (tower.hitFlash > 0) {
-      ctx.globalAlpha = Math.min(0.55, tower.hitFlash * 4);
-      ctx.fillStyle = '#fff'; ctx.fillRect(tower.x - 22 * s, y - 41 * s, 44 * s, 63 * s); ctx.globalAlpha = 1;
+    ctx.restore();
+  }
+
+  function drawLantern(x,y,s) {
+    ctx.save(); ctx.translate(x,y); ctx.scale(s,s);
+    const glow=ctx.createRadialGradient(0,-30,2,0,-30,34); glow.addColorStop(0,'#ffd78c66'); glow.addColorStop(1,'#ffd78c00');
+    ctx.fillStyle=glow; ctx.beginPath(); ctx.arc(0,-30,34,0,Math.PI*2); ctx.fill();
+    line(ctx,0,0,0,-58,'#2c3035',4); rr(ctx,-8,-52,16,20,3,'#323c43','#171f29',2); rr(ctx,-5,-48,10,12,2,'#ffcb73',null,0); line(ctx,-12,-55,12,-55,'#202a30',3);
+    ctx.restore();
+  }
+
+  function drawPumpkin(x,y,s) {
+    ctx.save(); ctx.translate(x,y); ctx.scale(s,s);
+    ellipse(ctx,0,0,18,13,'#d47736','#572f27',2.4); ellipse(ctx,-7,0,8,12,'#e78a3f','#572f27',1.5); ellipse(ctx,7,0,8,12,'#c76a31','#572f27',1.5);
+    line(ctx,0,-12,3,-18,'#526b42',3);
+    poly(ctx,[[-7,-2],[-3,-5],[0,-2],[3,-5],[7,-2],[4,5],[0,3],[-4,5]],'#392c2b',null,0);
+    ctx.restore();
+  }
+
+  // ---------- ZOMBIS: siluetas vectoriales provisionales ----------
+  function drawZombieArt(c, type, phase, action = 'walk', flash = false, size = 1) {
+    c.save(); c.scale(size,size);
+    const swing = Math.sin(phase) * (action === 'attack' ? 0.16 : 0.42);
+    const bob = action === 'walk' ? Math.abs(Math.sin(phase*2))*2 : action === 'attack' ? -3 : 0;
+    const outline = '#18232a';
+    let skin = '#88b85d', shirt = '#6b5447';
+    if (type === 'runner') { skin='#9bc76d'; shirt='#6c4540'; }
+    if (type === 'armored') { skin='#91b86b'; shirt='#56636b'; }
+    if (type === 'giant') { skin='#83ad59'; shirt='#624c42'; }
+    if (flash) skin = '#d9edc2';
+
+    // Sombra y piernas.
+    ellipse(c,0,-2, type==='giant'?43:31, 7, '#10191d66', null, 0);
+    if (type === 'giant') {
+      line(c,-17,-41,-25+swing*8,-8,outline,13); line(c,17,-41,28-swing*8,-8,outline,13);
+      line(c,-25+swing*8,-8,-37+swing*8,-4,'#4a403b',14); line(c,28-swing*8,-8,39-swing*8,-4,'#4a403b',14);
+    } else if (type === 'armored') {
+      line(c,-13,-37,-16+swing*7,-5,outline,12); line(c,14,-37,19-swing*7,-5,outline,12);
+      line(c,-16+swing*7,-5,-25,-3,'#494a47',13); line(c,19-swing*7,-5,28,-3,'#494a47',13);
+    } else {
+      line(c,-12,-34,-17+swing*8,-5,outline,10); line(c,12,-34,18-swing*8,-5,outline,10);
+      line(c,-17+swing*8,-5,-26,-3,'#4a413b',11); line(c,18-swing*8,-5,27,-3,'#4a413b',11);
     }
-    ctx.font = `bold ${8 * s}px system-ui`; ctx.fillStyle = '#3d4b2e';
-    ctx.fillText(tower.short, tower.x, y + 48 * s);
-    ctx.textAlign = 'left';
+
+    if (type === 'runner') {
+      // Postura inclinada y cuerpo estrecho.
+      c.save(); c.translate(5,-52+bob); c.rotate(-.16);
+      rr(c,-20,-31,39,48,11,shirt,outline,4);
+      poly(c,[[-15,-12],[0,-19],[14,-8],[8,3],[-13,5]],'#7e5749',outline,2.5);
+      c.restore();
+      line(c,-8,-65,-30-swing*15,-40,outline,9); line(c,-30-swing*15,-40,-36-swing*12,-33,skin,8);
+      line(c,14,-63,33+swing*18,-82,outline,9); line(c,33+swing*18,-82,40+swing*16,-90,skin,8);
+      ellipse(c,13,-91,20,19,skin,outline,4);
+      poly(c,[[0,-100],[8,-112],[22,-107],[34,-96],[25,-91],[7,-93]],'#45633c',outline,2);
+      ellipse(c,23,-94,3.5,4,'#f5db83',outline,1.4); ellipse(c,34,-92,2.3,2.3,'#17242a',null,0);
+      line(c,17,-82,31,-79,'#4a3831',2.5);
+    } else if (type === 'armored') {
+      rr(c,-28,-82,58,55,12,shirt,outline,5);
+      poly(c,[[-27,-73],[-42,-86],[-38,-104],[-19,-98],[-15,-83]],'#849096',outline,4);
+      poly(c,[[17,-82],[28,-101],[45,-97],[42,-77],[28,-69]],'#78858b',outline,4);
+      rr(c,-25,-72,49,18,5,'#a4a9a3',outline,3);
+      rr(c,-12,-68,22,14,4,'#5b656a','#303b42',2);
+      line(c,-25,-61,-42-swing*8,-38,outline,12); line(c,-42-swing*8,-38,-44,-28,'#788d62',10);
+      line(c,25,-60,43+swing*8,-42,outline,13); line(c,43+swing*8,-42,46,-31,'#879d67',10);
+      ellipse(c,5,-101,22,21,skin,outline,4);
+      poly(c,[[-17,-104],[-14,-122],[5,-128],[24,-119],[25,-102],[12,-109],[-1,-108]],'#687b7e',outline,4);
+      ellipse(c,11,-102,4,4,'#f4d978',outline,1.5); ellipse(c,23,-100,3,3,'#16232a',null,0);
+      line(c,2,-88,19,-86,'#3c302c',3);
+    } else if (type === 'giant') {
+      rr(c,-39,-101,78,68,24,shirt,outline,6);
+      poly(c,[[-35,-91],[-57,-77],[-60,-53],[-43,-44],[-28,-64]],skin,outline,5);
+      poly(c,[[35,-91],[58,-78],[65,-54],[47,-43],[30,-62]],skin,outline,5);
+      line(c,-48,-54,-60-swing*7,-32,outline,18); line(c,-60-swing*7,-32,-68,-25,skin,17);
+      line(c,49,-53,62+swing*7,-30,outline,18); line(c,62+swing*7,-30,70,-23,skin,17);
+      ellipse(c,7,-133,33,31,skin,outline,6);
+      poly(c,[[-25,-139],[-16,-164],[9,-169],[30,-153],[35,-131],[16,-141],[-4,-139]],'#536943',outline,4);
+      ellipse(c,1,-137,6,7,'#f4d879',outline,2); ellipse(c,24,-134,5,6,'#f4d879',outline,2);
+      ellipse(c,3,-136,2.5,3,'#1b2928',null,0); ellipse(c,25,-134,2.5,3,'#1b2928',null,0);
+      poly(c,[[-2,-119],[8,-111],[22,-117],[17,-106],[4,-105]],'#3a2828',outline,2.5);
+      line(c,-20,-94,-8,-85,'#9ab86b',3); line(c,19,-96,29,-87,'#9ab86b',3);
+    } else {
+      // Caminante clásico: espalda encorvada y brazos extendidos.
+      rr(c,-22,-75,47,47,13,shirt,outline,4);
+      poly(c,[[-19,-66],[-5,-74],[18,-60],[13,-44],[-14,-43]],'#795b48',outline,2.5);
+      line(c,-17,-66,-38-swing*15,-49,outline,9); line(c,-38-swing*15,-49,-48-swing*14,-43,skin,8);
+      line(c,18,-67,37+swing*15,-52,outline,9); line(c,37+swing*15,-52,48+swing*14,-47,skin,8);
+      ellipse(c,4,-99,22,21,skin,outline,4);
+      poly(c,[[-16,-105],[-11,-119],[4,-125],[21,-115],[25,-101],[8,-108],[-3,-104]],'#536b3f',outline,3);
+      ellipse(c,12,-101,4,4,'#f3d979',outline,1.5); ellipse(c,24,-98,2.5,2.5,'#15242a',null,0);
+      line(c,5,-87,21,-85,'#43302c',2.8);
+      line(c,-3,-83,-7,-78,'#d0d18b',2);
+    }
+
+    // Detalles comunes: costuras, rasgones y brillos.
+    if (type !== 'giant') {
+      line(c,-12,-59,-3,-49,'#c4ae7c',2); line(c,7,-35,17,-43,'#c4ae7c',2);
+    }
+    if (type === 'armored') {
+      rr(c,-6,-53,15,8,3,'#d5b36a','#28333a',1.6);
+    }
+    c.restore();
+  }
+
+  function drawPortraits() {
+    document.querySelectorAll('.unit-art').forEach(el => {
+      const c = el.getContext('2d');
+      c.clearRect(0,0,el.width,el.height);
+      c.save(); c.translate(el.width*.50,el.height*.93);
+      drawZombieArt(c, el.dataset.portrait, 1.4, 'idle', false, .56);
+      c.restore();
+    });
   }
 
   function drawUnit(unit) {
-    const s = scale();
-    ctx.textAlign = 'center';
-    if (unit.flash > 0) ctx.globalAlpha = 0.55;
-    ctx.font = `${unit.size * s}px system-ui`;
-    ctx.fillText(unit.emoji, unit.x, unit.y + 8 * s);
-    ctx.globalAlpha = 1;
-    const barW = unit.size * s;
-    roundedRect(unit.x - barW / 2, unit.y - unit.size * s - 6 * s, barW, 4 * s, 2 * s, '#263a25');
-    roundedRect(unit.x - barW / 2, unit.y - unit.size * s - 6 * s, barW * Math.max(0, unit.hp / unit.maxHp), 4 * s, 2 * s, '#70d64d');
+    const s = S;
+    ctx.save();
+    if (unit.flash > 0) ctx.globalAlpha = unit.flash > .08 ? .65 : 1;
+    const act = unit.attackCooldown < .22 ? 'attack' : 'walk';
+    ctx.translate(unit.x, unit.y + (act === 'walk' ? Math.abs(Math.sin(elapsed*8+unit.phase))*1.5*s : 0));
+    drawZombieArt(ctx, unit.type, elapsed * (unit.type === 'runner' ? 10 : 6) + unit.phase, act, unit.flash > .08, s);
+    ctx.restore();
+    const barW = Math.max(28, unit.width * s * .86), barY = roadY() - unit.height * s - 18*s;
+    rr(ctx, unit.x - barW/2, barY, barW, 5*s, 2*s, '#172129', '#11191f', 1*s);
+    rr(ctx, unit.x - barW/2, barY, barW*Math.max(0,unit.hp/unit.maxHp), 5*s, 2*s, unit.hp/unit.maxHp > .35 ? '#9cdb72' : '#e88a63', null, 0);
     if (unit.slowTimer > 0) {
-      ctx.font = `${11 * s}px system-ui`; ctx.fillText('❄️', unit.x, unit.y - unit.size * s - 10 * s);
+      ctx.fillStyle = '#b8eaff'; ctx.font = `bold ${12*s}px system-ui`; ctx.textAlign = 'center'; ctx.fillText('✧', unit.x, barY - 4*s);
     }
-    ctx.textAlign = 'left';
+  }
+
+  // ---------- TORRES Y FORTALEZA ----------
+  function drawArcher(t) {
+    const s=S; ctx.save(); ctx.translate(t.x,roadY()); ctx.scale(s,s);
+    // postes y plataforma
+    line(ctx,-30,-3,-27,-90,'#503c31',11); line(ctx,28,-3,27,-90,'#503c31',11);
+    line(ctx,-29,-35,28,-35,'#9b6a43',8); line(ctx,-27,-70,27,-70,'#765037',5);
+    rr(ctx,-48,-98,96,13,4,'#a57549','#342d2c',4);
+    poly(ctx,[[-51,-99],[-38,-124],[38,-124],[52,-99]],'#4a3b39','#202932',4);
+    poly(ctx,[[-40,-122],[0,-151],[41,-122]],'#704738','#202932',4);
+    // arquero pequeño
+    ellipse(ctx,4,-105,10,10,'#d2a36e','#273039',2.5);
+    rr(ctx,-7,-96,22,23,6,'#526d4b','#1e2a2c',2.5);
+    line(ctx,12,-92,26,-81,'#c6aa70',3); line(ctx,26,-81,30,-96,'#d8c89f',2);
+    line(ctx,-8,-91,-18,-82,'#273039',4);
+    // bandera
+    line(ctx,36,-125,36,-160,'#302f35',3); poly(ctx,[[38,-157],[65,-151],[38,-142]],'#9b4145','#34242c',2);
+    ctx.restore();
+  }
+
+  function drawSniper(t) {
+    const s=S; ctx.save(); ctx.translate(t.x,roadY()); ctx.scale(s,s);
+    poly(ctx,[[-37,0],[-31,-127],[-23,-146],[24,-146],[32,-127],[38,0]],'#727b7d','#202a32',4);
+    rr(ctx,-45,-133,90,15,4,'#a1a49a','#273039',4);
+    for(let i=-1;i<=1;i++) rr(ctx,i*25-7,-151,14,21,3,'#68737a','#273039',3);
+    rr(ctx,-27,-98,54,7,2,'#444f57',null,0);
+    rr(ctx,-12,-78,24,37,5,'#283b45','#17232b',3);
+    // tirador y rifle mirando a la izquierda
+    ellipse(ctx,-1,-149,10,10,'#d5a777','#1c2931',2.5);
+    rr(ctx,-13,-139,23,18,5,'#596c5b','#202b32',2.5);
+    line(ctx,-17,-132,-35,-137,'#202930',4); line(ctx,-35,-137,-58,-137,'#202930',4); line(ctx,-55,-137,-55,-133,'#d4b56d',2);
+    line(ctx,12,-134,24,-123,'#202930',3);
+    ctx.restore();
+  }
+
+  function drawCannon(t) {
+    const s=S; ctx.save(); ctx.translate(t.x,roadY()); ctx.scale(s,s);
+    poly(ctx,[[-51,0],[-45,-45],[-28,-61],[28,-61],[45,-45],[51,0]],'#59636a','#202a32',4);
+    rr(ctx,-42,-34,84,18,5,'#78858a','#27333b',3);
+    ellipse(ctx,-27,-8,14,14,'#333d46','#171f28',3); ellipse(ctx,27,-8,14,14,'#333d46','#171f28',3);
+    // tubo hacia la izquierda
+    ctx.save(); ctx.translate(-4,-59); ctx.rotate(-.11);
+    rr(ctx,-58,-17,73,28,8,'#374752','#17232b',4);
+    rr(ctx,-69,-20,19,34,5,'#758087','#17232b',4);
+    rr(ctx,-53,-13,43,5,2,'#8b9997',null,0);
+    ctx.restore();
+    rr(ctx,-20,-75,41,16,5,'#9a704c','#292f32',3);
+    ctx.restore();
+  }
+
+  function drawMagic(t) {
+    const s=S; ctx.save(); ctx.translate(t.x,roadY()); ctx.scale(s,s);
+    poly(ctx,[[-42,0],[-33,-113],[-23,-143],[23,-143],[34,-113],[43,0]],'#56526e','#242539',4);
+    poly(ctx,[[-30,-89],[0,-123],[31,-89],[25,-20],[-25,-20]],'#79658e','#2a2b3d',3);
+    rr(ctx,-49,-9,98,12,4,'#877e87','#27303a',3);
+    // maga
+    ellipse(ctx,-1,-151,12,12,'#e2bd91','#28283a',3);
+    poly(ctx,[[-17,-157],[-9,-177],[3,-184],[17,-165],[13,-151],[0,-160]],'#343047','#1c202d',3);
+    rr(ctx,-12,-140,25,27,7,'#5c416f','#27243a',3);
+    line(ctx,17,-141,31,-178,'#6c513d',4); ellipse(ctx,31,-181,8,8,'#bfa5ff','#3d2f57',2.5);
+    // cristales luminosos
+    poly(ctx,[[-29,-107],[-21,-124],[-13,-107],[-21,-91]],'#8ed7dd','#293c54',2); poly(ctx,[[21,-107],[29,-124],[37,-107],[29,-91]],'#a995e8','#293c54',2);
+    ctx.restore();
+  }
+
+  function drawFortress(t) {
+    const s=S; ctx.save(); ctx.translate(t.x,roadY()); ctx.scale(s,s);
+    // muralla principal y torres almenadas
+    poly(ctx,[[-91,0],[-86,-126],[-61,-143],[-35,-126],[-35,0]],'#77736c','#242b31',5);
+    poly(ctx,[[-37,0],[-37,-157],[-13,-177],[13,-177],[37,-157],[37,0]],'#8a8071','#242b31',5);
+    poly(ctx,[[35,0],[35,-126],[61,-143],[86,-126],[91,0]],'#77736c','#242b31',5);
+    rr(ctx,-88,-139,56,13,3,'#9b8f7c','#242b31',3);
+    rr(ctx,32,-139,56,13,3,'#9b8f7c','#242b31',3);
+    for (let x=-77;x<=77;x+=22) { rr(ctx,x-5,-153,10,17,2,'#77736c','#242b31',2); }
+    rr(ctx,-28,-98,56,99,7,'#554c49','#242b31',4);
+    poly(ctx,[[-30,-97],[0,-121],[30,-97]],'#a58c6c','#242b31',4);
+    rr(ctx,-13,-47,26,48,12,'#302d31','#171f28',3);
+    ellipse(ctx,0,-39,3,3,'#d6ad64',null,0);
+    // ventanas y antorchas
+    rr(ctx,-72,-104,14,24,6,'#f0b979','#34313a',2); rr(ctx,59,-104,14,24,6,'#f0b979','#34313a',2);
+    line(ctx,-72,-117,-72,-127,'#41332f',3); line(ctx,72,-117,72,-127,'#41332f',3);
+    poly(ctx,[[-71,-132],[-78,-122],[-72,-116],[-66,-123]],'#ffbd68','#5b392b',1.5);
+    poly(ctx,[[73,-132],[66,-122],[72,-116],[78,-123]],'#ffbd68','#5b392b',1.5);
+    // banderas
+    line(ctx,-18,-177,-18,-204,'#282b35',3); poly(ctx,[[-16,-202],[7,-197],[-16,-190]],'#a94b53','#3b2834',2);
+    line(ctx,18,-177,18,-201,'#282b35',3); poly(ctx,[[20,-199],[39,-193],[20,-188]],'#a94b53','#3b2834',2);
+    ctx.restore();
+  }
+
+  function drawTower(t) {
+    const s=S, y=roadY();
+    if (t.hp <= 0) {
+      ctx.save(); ctx.translate(t.x,y);
+      ctx.globalAlpha=.9;
+      poly(ctx,[[-t.width*.45*s,0],[-t.width*.38*s,-13*s],[-13*s,-19*s],[2*s,-9*s],[17*s,-17*s],[t.width*.43*s,0]],'#625c54','#242c31',3*s);
+      for(let i=0;i<4;i++) { const x=(rand(i+t.x)*t.width-.5*t.width)*s; line(ctx,x,-7*s,x+8*s,-20*s,'#867663',3*s); }
+      ctx.restore(); return;
+    }
+    if (t.type==='archer') drawArcher(t);
+    else if (t.type==='sniper') drawSniper(t);
+    else if (t.type==='cannon') drawCannon(t);
+    else if (t.type==='magic') drawMagic(t);
+    else drawFortress(t);
+
+    // Vida, rótulo y destello de impacto.
+    const barW=t.width*s*.88, barY=y-t.height*s-12*s;
+    rr(ctx,t.x-barW/2,barY,barW,6*s,3*s,'#1a242c','#111a21',1*s);
+    rr(ctx,t.x-barW/2,barY,barW*Math.max(0,t.hp/t.maxHp),6*s,3*s,t.hp/t.maxHp>.35?'#a5dc76':'#e68b65',null,0);
+    ctx.textAlign='center'; ctx.font=`900 ${Math.max(7,9*s)}px system-ui`;
+    ctx.lineWidth=3*s; ctx.strokeStyle='#18222a'; ctx.strokeText(t.short,t.x,y+16*s);
+    ctx.fillStyle='#f1e6ca'; ctx.fillText(t.short,t.x,y+16*s); ctx.textAlign='left';
+    if(t.hitFlash>0){ctx.save();ctx.globalAlpha=Math.min(.38,t.hitFlash*2.7);ctx.fillStyle='#fff';ctx.fillRect(t.x-t.width*s*.43,y-t.height*s,t.width*s*.86,t.height*s);ctx.restore();}
+    if(t.hp/t.maxHp<.42 && elapsed-t.destroyedAt>0){
+      ctx.save();ctx.globalAlpha=.58;line(ctx,t.x-8*s,y-t.height*s*.55,t.x+3*s,y-t.height*s*.42,'#25262a',2*s);line(ctx,t.x+3*s,y-t.height*s*.42,t.x-5*s,y-t.height*s*.27,'#25262a',2*s);ctx.restore();
+    }
   }
 
   function drawProjectiles() {
-    const s = scale();
-    projectiles.forEach(p => {
-      ctx.fillStyle = p.color;
-      ctx.beginPath(); ctx.arc(p.x, p.y, (p.kind === 'cannon' ? 5 : 3.5) * s, 0, Math.PI * 2); ctx.fill();
-      ctx.font = `${12 * s}px system-ui`; ctx.textAlign = 'center'; ctx.fillText(p.emoji, p.x, p.y - 5 * s);
+    projectiles.forEach(p=>{
+      ctx.save(); ctx.shadowBlur=9*S; ctx.shadowColor=p.color;
+      if(p.type==='arrow'){
+        line(ctx,p.x+11*S,p.y-4*S,p.x-8*S,p.y+4*S,p.color,2.5*S);
+        poly(ctx,[[p.x-8*S,p.y+4*S],[p.x-2*S,p.y-5*S],[p.x+1*S,p.y+1*S]],'#f3e0b3',null,0);
+      } else if(p.type==='sniper'){
+        line(ctx,p.x+12*S,p.y,p.x-15*S,p.y,p.color,3.5*S);
+        ellipse(ctx,p.x,p.y,3.5*S,3.5*S,'#fff0c9',null,0);
+      } else if(p.type==='cannon'){
+        ellipse(ctx,p.x,p.y,7*S,7*S,'#34383b','#ffcc75',2*S);
+      } else {
+        ellipse(ctx,p.x,p.y,6*S,6*S,p.color,'#f2dcff',1.6*S);
+        ellipse(ctx,p.x,p.y,2*S,2*S,'#fff',null,0);
+      }
+      ctx.restore();
     });
-    ctx.textAlign = 'left';
   }
 
   function drawEffects() {
-    const s = scale();
-    particles.forEach(p => {
-      const alpha = Math.max(0, p.life / p.maxLife);
-      ctx.globalAlpha = alpha;
-      if (p.emoji) { ctx.font = `${p.size}px system-ui`; ctx.textAlign = 'center'; ctx.fillText(p.emoji, p.x, p.y); }
-      else { ctx.fillStyle = p.color; ctx.beginPath(); ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2); ctx.fill(); }
+    particles.forEach(p=>{
+      const alpha=Math.max(0,p.life/p.maxLife);
+      ctx.globalAlpha=alpha; ctx.fillStyle=p.color;
+      ctx.beginPath();ctx.arc(p.x,p.y,p.size*(.4+alpha*.7),0,Math.PI*2);ctx.fill();
     });
-    floatingTexts.forEach(t => {
-      ctx.globalAlpha = Math.max(0, t.life / t.maxLife);
-      ctx.font = `900 ${13 * s}px system-ui`; ctx.textAlign = 'center';
-      ctx.lineWidth = 3 * s; ctx.strokeStyle = '#253522'; ctx.strokeText(t.text, t.x, t.y);
-      ctx.fillStyle = t.color; ctx.fillText(t.text, t.x, t.y);
+    floatingTexts.forEach(t=>{
+      ctx.globalAlpha=Math.max(0,t.life/t.maxLife);ctx.font=`1000 ${13*S}px system-ui`;ctx.textAlign='center';
+      ctx.lineWidth=3*S;ctx.strokeStyle='#17212a';ctx.strokeText(t.text,t.x,t.y);ctx.fillStyle=t.color;ctx.fillText(t.text,t.x,t.y);
     });
-    ctx.globalAlpha = 1; ctx.textAlign = 'left';
+    ctx.globalAlpha=1;ctx.textAlign='left';
   }
 
   function drawEndOverlay() {
-    if (!ended) return;
-    const s = scale();
-    ctx.fillStyle = 'rgba(19, 31, 22, .56)'; ctx.fillRect(0, 0, W, H);
-    roundedRect(W * 0.18, H * 0.29, W * 0.64, H * 0.40, 16 * s, '#223b2b');
-    ctx.strokeStyle = '#d5ee8c'; ctx.lineWidth = 3 * s;
-    ctx.strokeRect(W * 0.18, H * 0.29, W * 0.64, H * 0.40);
-    ctx.textAlign = 'center';
-    ctx.fillStyle = outcome === 'victory' ? '#dfff8d' : '#ffb2a1';
-    ctx.font = `900 ${Math.max(20, 31 * s)}px system-ui`;
-    ctx.fillText(outcome === 'victory' ? '¡NIVEL COMPLETADO!' : '¡HORDA DERROTADA!', W / 2, H * 0.44);
-    ctx.fillStyle = '#fff'; ctx.font = `bold ${13 * s}px system-ui`;
-    ctx.fillText(outcome === 'victory' ? 'Has destruido la fortaleza enemiga.' : 'Te has quedado sin zombis y sin energía.', W / 2, H * 0.53);
-    ctx.font = `${11 * s}px system-ui`; ctx.fillStyle = '#d5e7c7';
-    ctx.fillText('Pulsa «Reiniciar partida» para volver a intentarlo.', W / 2, H * 0.61);
-    ctx.textAlign = 'left';
+    if(!ended && !paused)return;
+    ctx.fillStyle='rgba(9,14,25,.66)';ctx.fillRect(0,0,W,H);
+    const boxW=Math.min(W*.72,560*S),boxH=Math.min(H*.52,230*S),x=(W-boxW)/2,y=(H-boxH)/2;
+    rr(ctx,x,y,boxW,boxH,17*S,'#263248','#e2c47e',2.5*S);
+    ctx.textAlign='center';
+    if(paused && !ended){
+      ctx.fillStyle='#f6d991';ctx.font=`1000 ${Math.max(22,30*S)}px system-ui`;ctx.fillText('PARTIDA EN PAUSA',W/2,y+boxH*.43);
+      ctx.fillStyle='#e3e8ef';ctx.font=`700 ${Math.max(11,14*S)}px system-ui`;ctx.fillText('Pulsa ▶ para continuar',W/2,y+boxH*.65);
+    }else{
+      ctx.fillStyle=outcome==='victory'?'#ffe18d':'#ffaaa0';ctx.font=`1000 ${Math.max(22,30*S)}px system-ui`;
+      ctx.fillText(outcome==='victory'?'¡NIVEL COMPLETADO!':'¡HORDA DERROTADA!',W/2,y+boxH*.42);
+      ctx.fillStyle='#f5f1e7';ctx.font=`700 ${Math.max(11,14*S)}px system-ui`;
+      ctx.fillText(outcome==='victory'?'La fortaleza del cementerio ha sido destruida.':'Te has quedado sin zombis y sin energía.',W/2,y+boxH*.61);
+      ctx.fillStyle='#c4cfde';ctx.font=`600 ${Math.max(10,12*S)}px system-ui`;ctx.fillText('Pulsa «Reiniciar nivel» para volver a jugar.',W/2,y+boxH*.78);
+    }
+    ctx.textAlign='left';
   }
 
   function render() {
+    ctx.save();
+    if(shake>0){const mag=shake*5*S;ctx.translate((Math.random()-.5)*mag,(Math.random()-.5)*mag);}
     drawBackground();
     towers.forEach(drawTower);
-    units.forEach(drawUnit);
+    // Los zombis se ordenan por posición para que el solapamiento sea consistente.
+    [...units].sort((a,b)=>a.x-b.x).forEach(drawUnit);
     drawProjectiles();
     drawEffects();
     drawEndOverlay();
+    ctx.restore();
   }
 
   function loop(timestamp) {
-    const dt = Math.min((timestamp - lastFrame) / 1000 || 0, 0.04);
-    lastFrame = timestamp;
+    const dt=Math.min((timestamp-lastFrame)/1000||0,.04);
+    lastFrame=timestamp;
     update(dt);
     render();
     requestAnimationFrame(loop);
   }
 
+  resize();
   reset();
   requestAnimationFrame(loop);
 })();
