@@ -1,0 +1,11 @@
+ZOMBIE RUSH — ACTUALIZACION WEB CON SPRITES
+
+CONTENIDO PARA LA RAIZ DEL REPOSITORIO:
+- index.html (actualizado con cache-busting game.js?v=2)
+- styles.css (se conserva)
+- game.js (integracion inicial de sprites)
+- assets/zombies/... (8 PNG)
+
+IMPORTANTE: extrae este ZIP y sube/reemplaza su CONTENIDO en la raiz del MISMO repositorio y rama que publica GitHub Pages. No subas el ZIP como un archivo ni pongas Towerofence-main dentro de otra carpeta.
+
+Despues espera a que termine el despliegue de GitHub Pages y abre la URL publicada. En Chrome Android, recarga; si no cambia, cierra la pestaña y vuelve a abrir el enlace.
