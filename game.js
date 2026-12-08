@@ -37,6 +37,60 @@
   let spawnCooldown = Object.create(null), messageTimer = 0, finishTimer = 0, shake = 0;
   let backgroundSeed = 0;
 
+  // ---------- RECURSOS PNG: spritesheets y retratos ----------
+  // Las imágenes se cargan desde la carpeta assets/ situada junto a game.js.
+  // Si una animación todavía no existe o no carga, se conserva el dibujo vectorial provisional.
+  const SPRITE_CONFIG = {
+    walker: {
+      idle:   { file: 'assets/zombies/walker/walker_idle.png',   frames: 6, fps: 8,  loop: true },
+      walk:   { file: 'assets/zombies/walker/walker_walk.png',   frames: 10, fps: 12, loop: true },
+      attack: { file: 'assets/zombies/walker/walker_attack.png', frames: 8, fps: 12, loop: false },
+      hurt:   { file: 'assets/zombies/walker/walker_hurt.png',   frames: 4, fps: 14, loop: false },
+      death:  { file: 'assets/zombies/walker/walker_death.png',  frames: 8, fps: 12, loop: false }
+    },
+    runner: {
+      idle:   { file: 'assets/zombies/runner/runner_idle.png', frames: 6, fps: 8, loop: true }
+    }
+  };
+  const spriteImages = Object.create(null);
+  const referenceImages = Object.create(null);
+
+  function loadGameImage(path, target, key) {
+    const image = new Image();
+    image.onload = () => { if (typeof drawPortraits === 'function') drawPortraits(); };
+    image.onerror = () => console.warn(`[ZOMBIE RUSH] No se pudo cargar: ${path}`);
+    image.src = path;
+    target[key] = image;
+  }
+
+  Object.entries(SPRITE_CONFIG).forEach(([unitType, animations]) => {
+    Object.entries(animations).forEach(([state, config]) => {
+      const key = `${unitType}:${state}`;
+      loadGameImage(config.file, spriteImages, key);
+    });
+  });
+  loadGameImage('assets/zombies/walker/walker_reference.png', referenceImages, 'walker');
+  loadGameImage('assets/zombies/runner/runner_reference.png', referenceImages, 'runner');
+
+  function drawSpriteAnimation(c, type, state, time, scale) {
+    const config = SPRITE_CONFIG[type] && SPRITE_CONFIG[type][state];
+    if (!config) return false;
+    const image = spriteImages[`${type}:${state}`];
+    if (!image || !image.complete || !image.naturalWidth) return false;
+
+    const rawFrame = Math.floor(Math.max(0, time || 0) * config.fps);
+    const frame = config.loop ? rawFrame % config.frames : Math.min(config.frames - 1, rawFrame);
+    const cell = 512;
+
+    c.save();
+    c.scale(scale, scale);
+    // El arte ocupa el centro de una celda 512x512; se dibuja a escala de unidad
+    // manteniendo el apoyo de los pies cerca de la línea del suelo.
+    c.drawImage(image, frame * cell, 0, cell, cell, -67, -134, 134, 134);
+    c.restore();
+    return true;
+  }
+
   const roadY = () => H * 0.755;
   const sc = () => S;
   const rand = (n) => {
@@ -133,6 +187,7 @@
       ...spec, type, x: 36 * S - offset * 9 * S, y: roadY(),
       maxHp: spec.hp, attackCooldown: 0.25 + Math.random() * 0.25,
       slowTimer: 0, flash: 0, phase: Math.random() * Math.PI * 2,
+      animTime: Math.random() * 0.2, hurtTimer: 0, attackTimer: 0, isMoving: true, dead: false,
       id: `${elapsed.toFixed(3)}-${Math.random().toString(36).slice(2, 8)}`
     });
     addFloatText(54 * S, roadY() - 96 * S, `−${spec.cost} ✦`, '#ffe08a');
@@ -173,13 +228,20 @@
   }
 
   function applyDamageToUnit(unit, damage, color = '#ff8b78') {
-    if (!unit || unit.hp <= 0) return;
+    if (!unit || unit.hp <= 0 || unit.dead) return;
     unit.hp -= damage;
     unit.flash = 0.16;
     if (unit.hp <= 0) {
       unit.hp = 0;
+      unit.dead = true;
+      unit.animTime = 0;
+      unit.hurtTimer = 0;
+      unit.attackTimer = 0;
       burst(unit.x, roadY() - unit.height * S * 0.35, '#a9c77b', 8, 0.7);
       addFloatText(unit.x, roadY() - unit.height * S - 18 * S, '¡KO!', color);
+    } else {
+      unit.hurtTimer = 4 / 14;
+      unit.animTime = 0;
     }
   }
 
@@ -259,10 +321,19 @@
   function updateUnits(dt) {
     const s = S;
     units.forEach(unit => {
-      if (unit.hp <= 0) return;
+      if (unit.dead) {
+        unit.animTime = (unit.animTime || 0) + dt;
+        return;
+      }
+
+      unit.animTime = (unit.animTime || 0) + dt;
       unit.attackCooldown -= dt;
       unit.flash = Math.max(0, unit.flash - dt);
       unit.slowTimer = Math.max(0, unit.slowTimer - dt);
+      unit.hurtTimer = Math.max(0, (unit.hurtTimer || 0) - dt);
+      unit.attackTimer = Math.max(0, (unit.attackTimer || 0) - dt);
+      unit.isMoving = false;
+
       const targetTower = getNextTower(unit);
       if (targetTower) {
         const stopAt = targetTower.x - targetTower.width * s * 0.43 - unit.width * s * 0.30;
@@ -270,18 +341,24 @@
           if (unit.attackCooldown <= 0) {
             damageTower(targetTower, unit.damage, unit.x);
             unit.attackCooldown = unit.rate;
+            unit.attackTimer = 8 / 12;
+            unit.animTime = 0;
           }
         } else {
           const slow = unit.slowTimer > 0 ? 0.52 : 1;
           unit.x = Math.min(stopAt, unit.x + unit.speed * s * slow * dt);
+          unit.isMoving = true;
         }
       } else {
         // La fortaleza es la última defensa; al caer, la partida termina.
         unit.x = Math.min(W + 30 * s, unit.x + unit.speed * s * dt);
+        unit.isMoving = true;
       }
       unit.y = roadY() + Math.sin(elapsed * 5.2 + unit.phase) * 1.5 * s;
     });
-    units = units.filter(u => u.hp > 0);
+
+    // Las unidades derrotadas permanecen solo el tiempo necesario para terminar su animación.
+    units = units.filter(u => !u.dead || (u.animTime || 0) < 8 / 12);
   }
 
   function updateTowers(dt) {
@@ -608,26 +685,47 @@
   function drawPortraits() {
     document.querySelectorAll('.unit-art').forEach(el => {
       const c = el.getContext('2d');
-      c.clearRect(0,0,el.width,el.height);
-      c.save(); c.translate(el.width*.50,el.height*.93);
-      drawZombieArt(c, el.dataset.portrait, 1.4, 'idle', false, .56);
-      c.restore();
+      c.clearRect(0, 0, el.width, el.height);
+      const type = el.dataset.portrait;
+      const reference = referenceImages[type];
+      if (reference && reference.complete && reference.naturalWidth) {
+        c.drawImage(reference, 2, 0, el.width - 4, el.height);
+      } else {
+        c.save(); c.translate(el.width * .50, el.height * .93);
+        drawZombieArt(c, type, 1.4, 'idle', false, .56);
+        c.restore();
+      }
     });
   }
 
   function drawUnit(unit) {
     const s = S;
     ctx.save();
-    if (unit.flash > 0) ctx.globalAlpha = unit.flash > .08 ? .65 : 1;
-    const act = unit.attackCooldown < .22 ? 'attack' : 'walk';
-    ctx.translate(unit.x, unit.y + (act === 'walk' ? Math.abs(Math.sin(elapsed*8+unit.phase))*1.5*s : 0));
-    drawZombieArt(ctx, unit.type, elapsed * (unit.type === 'runner' ? 10 : 6) + unit.phase, act, unit.flash > .08, s);
+
+    const state = unit.dead ? 'death'
+      : unit.hurtTimer > 0 ? 'hurt'
+      : unit.attackTimer > 0 ? 'attack'
+      : unit.isMoving ? (unit.type === 'runner' ? 'run' : 'walk')
+      : 'idle';
+
+    if (unit.flash > 0 && !unit.dead) ctx.globalAlpha = unit.flash > .08 ? .72 : 1;
+    ctx.translate(unit.x, unit.y);
+
+    const spriteState = state === 'run' && !SPRITE_CONFIG.runner.run ? 'run' : state;
+    const rendered = drawSpriteAnimation(ctx, unit.type, spriteState, unit.animTime || 0, s);
+    if (!rendered) {
+      const fallbackAction = state === 'attack' ? 'attack' : 'walk';
+      drawZombieArt(ctx, unit.type, elapsed * (unit.type === 'runner' ? 10 : 6) + unit.phase, fallbackAction, unit.flash > .08, s);
+    }
     ctx.restore();
-    const barW = Math.max(28, unit.width * s * .86), barY = roadY() - unit.height * s - 18*s;
-    rr(ctx, unit.x - barW/2, barY, barW, 5*s, 2*s, '#172129', '#11191f', 1*s);
-    rr(ctx, unit.x - barW/2, barY, barW*Math.max(0,unit.hp/unit.maxHp), 5*s, 2*s, unit.hp/unit.maxHp > .35 ? '#9cdb72' : '#e88a63', null, 0);
+
+    if (unit.dead) return;
+    const barW = Math.max(28, unit.width * s * .86);
+    const barY = roadY() - unit.height * s - 18 * s;
+    rr(ctx, unit.x - barW / 2, barY, barW, 5 * s, 2 * s, '#172129', '#11191f', 1 * s);
+    rr(ctx, unit.x - barW / 2, barY, barW * Math.max(0, unit.hp / unit.maxHp), 5 * s, 2 * s, unit.hp / unit.maxHp > .35 ? '#9cdb72' : '#e88a63', null, 0);
     if (unit.slowTimer > 0) {
-      ctx.fillStyle = '#b8eaff'; ctx.font = `bold ${12*s}px system-ui`; ctx.textAlign = 'center'; ctx.fillText('✧', unit.x, barY - 4*s);
+      ctx.fillStyle = '#b8eaff'; ctx.font = `bold ${12 * s}px system-ui`; ctx.textAlign = 'center'; ctx.fillText('✧', unit.x, barY - 4 * s);
     }
   }
 
