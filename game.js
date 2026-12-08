@@ -45,11 +45,11 @@
       idle:   { file: 'assets/zombies/walker/walker_idle.png',   frames: 6, fps: 8,  loop: true },
       walk:   { file: 'assets/zombies/walker/walker_walk.png',   frames: 10, fps: 12, loop: true },
       attack: { file: 'assets/zombies/walker/walker_attack.png', frames: 8, fps: 12, loop: false },
-      hurt:   { file: 'assets/zombies/walker/walker_hurt.png',   frames: 4, fps: 14, loop: false },
       death:  { file: 'assets/zombies/walker/walker_death.png',  frames: 8, fps: 12, loop: false }
     },
     runner: {
-      idle:   { file: 'assets/zombies/runner/runner_idle.png', frames: 6, fps: 8, loop: true }
+      idle:   { file: 'assets/zombies/runner/runner_idle.png', frames: 6, fps: 8, loop: true },
+      run:    { file: 'assets/zombies/runner/runner_run.png',  frames: 6, fps: 12, loop: true }
     }
   };
   const spriteImages = Object.create(null);
@@ -187,7 +187,7 @@
       ...spec, type, x: 36 * S - offset * 9 * S, y: roadY(),
       maxHp: spec.hp, attackCooldown: 0.25 + Math.random() * 0.25,
       slowTimer: 0, flash: 0, phase: Math.random() * Math.PI * 2,
-      animTime: Math.random() * 0.2, hurtTimer: 0, attackTimer: 0, isMoving: true, dead: false,
+      animTime: Math.random() * 0.2, attackTimer: 0, isMoving: true, dead: false,
       id: `${elapsed.toFixed(3)}-${Math.random().toString(36).slice(2, 8)}`
     });
     addFloatText(54 * S, roadY() - 96 * S, `−${spec.cost} ✦`, '#ffe08a');
@@ -235,13 +235,9 @@
       unit.hp = 0;
       unit.dead = true;
       unit.animTime = 0;
-      unit.hurtTimer = 0;
       unit.attackTimer = 0;
       burst(unit.x, roadY() - unit.height * S * 0.35, '#a9c77b', 8, 0.7);
       addFloatText(unit.x, roadY() - unit.height * S - 18 * S, '¡KO!', color);
-    } else {
-      unit.hurtTimer = 4 / 14;
-      unit.animTime = 0;
     }
   }
 
@@ -330,7 +326,6 @@
       unit.attackCooldown -= dt;
       unit.flash = Math.max(0, unit.flash - dt);
       unit.slowTimer = Math.max(0, unit.slowTimer - dt);
-      unit.hurtTimer = Math.max(0, (unit.hurtTimer || 0) - dt);
       unit.attackTimer = Math.max(0, (unit.attackTimer || 0) - dt);
       unit.isMoving = false;
 
@@ -703,7 +698,6 @@
     ctx.save();
 
     const state = unit.dead ? 'death'
-      : unit.hurtTimer > 0 ? 'hurt'
       : unit.attackTimer > 0 ? 'attack'
       : unit.isMoving ? (unit.type === 'runner' ? 'run' : 'walk')
       : 'idle';
