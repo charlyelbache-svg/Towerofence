@@ -38,18 +38,28 @@
   let backgroundSeed = 0;
 
   // ---------- RECURSOS PNG: spritesheets y retratos ----------
-  // Las imágenes se cargan desde la carpeta assets/ situada junto a game.js.
-  // Si una animación todavía no existe o no carga, se conserva el dibujo vectorial provisional.
+  // Los sprites se guardan en assets/ junto a game.js. Los zombis no usan
+  // animaciones idle ni hurt: avanzan con walk/run, atacan y tienen death.
   const SPRITE_CONFIG = {
     walker: {
-      idle:   { file: 'assets/zombies/walker/walker_idle.png',   frames: 6, fps: 8,  loop: true },
       walk:   { file: 'assets/zombies/walker/walker_walk.png',   frames: 10, fps: 12, loop: true },
-      attack: { file: 'assets/zombies/walker/walker_attack.png', frames: 8, fps: 12, loop: false },
-      death:  { file: 'assets/zombies/walker/walker_death.png',  frames: 8, fps: 12, loop: false }
+      attack: { file: 'assets/zombies/walker/walker_attack.png', frames: 8,  fps: 12, loop: false },
+      death:  { file: 'assets/zombies/walker/walker_death.png',  frames: 8,  fps: 12, loop: false }
     },
     runner: {
-      idle:   { file: 'assets/zombies/runner/runner_idle.png', frames: 6, fps: 8, loop: true },
-      run:    { file: 'assets/zombies/runner/runner_run.png',  frames: 6, fps: 12, loop: true }
+      run:    { file: 'assets/zombies/runner/runner_run.png',    frames: 6,  fps: 12, loop: true },
+      attack: { file: 'assets/zombies/runner/runner_attack.png', frames: 8,  fps: 12, loop: false },
+      death:  { file: 'assets/zombies/runner/runner_death.png',  frames: 8,  fps: 12, loop: false }
+    },
+    armored: {
+      walk:   { file: 'assets/zombies/armored/armored_walk.png',   frames: 10, fps: 12, loop: true },
+      attack: { file: 'assets/zombies/armored/armored_attack.png', frames: 8,  fps: 12, loop: false },
+      death:  { file: 'assets/zombies/armored/armored_death.png',  frames: 8,  fps: 12, loop: false }
+    },
+    giant: {
+      walk:   { file: 'assets/zombies/giant/giant_walk.png',   frames: 10, fps: 12, loop: true },
+      attack: { file: 'assets/zombies/giant/giant_attack.png', frames: 8,  fps: 12, loop: false },
+      death:  { file: 'assets/zombies/giant/giant_death.png',  frames: 8,  fps: 12, loop: false }
     }
   };
   const spriteImages = Object.create(null);
@@ -71,6 +81,8 @@
   });
   loadGameImage('assets/zombies/walker/walker_reference.png', referenceImages, 'walker');
   loadGameImage('assets/zombies/runner/runner_reference.png', referenceImages, 'runner');
+  loadGameImage('assets/zombies/armored/armored_reference.png', referenceImages, 'armored');
+  loadGameImage('assets/zombies/giant/giant_reference.png', referenceImages, 'giant');
 
   function drawSpriteAnimation(c, type, state, time, scale) {
     const config = SPRITE_CONFIG[type] && SPRITE_CONFIG[type][state];
@@ -336,8 +348,14 @@
           if (unit.attackCooldown <= 0) {
             damageTower(targetTower, unit.damage, unit.x);
             unit.attackCooldown = unit.rate;
-            unit.attackTimer = 8 / 12;
-            unit.animTime = 0;
+            const attackConfig = SPRITE_CONFIG[unit.type] && SPRITE_CONFIG[unit.type].attack;
+            const attackDuration = attackConfig ? attackConfig.frames / attackConfig.fps : 8 / 12;
+            // Si el siguiente golpe llega antes de terminar la animación, no la reinicia:
+            // así el Corredor también puede completar su secuencia visual sin cambiar su daño.
+            if (unit.attackTimer <= 0) {
+              unit.animTime = 0;
+              unit.attackTimer = attackDuration;
+            }
           }
         } else {
           const slow = unit.slowTimer > 0 ? 0.52 : 1;
@@ -352,8 +370,13 @@
       unit.y = roadY() + Math.sin(elapsed * 5.2 + unit.phase) * 1.5 * s;
     });
 
-    // Las unidades derrotadas permanecen solo el tiempo necesario para terminar su animación.
-    units = units.filter(u => !u.dead || (u.animTime || 0) < 8 / 12);
+    // Las unidades derrotadas permanecen hasta completar su propia animación de muerte.
+    units = units.filter(u => {
+      if (!u.dead) return true;
+      const deathConfig = SPRITE_CONFIG[u.type] && SPRITE_CONFIG[u.type].death;
+      const deathDuration = deathConfig ? deathConfig.frames / deathConfig.fps : 8 / 12;
+      return (u.animTime || 0) < deathDuration;
+    });
   }
 
   function updateTowers(dt) {
@@ -687,7 +710,7 @@
         c.drawImage(reference, 2, 0, el.width - 4, el.height);
       } else {
         c.save(); c.translate(el.width * .50, el.height * .93);
-        drawZombieArt(c, type, 1.4, 'idle', false, .56);
+        drawZombieArt(c, type, 1.4, 'walk', false, .56);
         c.restore();
       }
     });
@@ -697,16 +720,16 @@
     const s = S;
     ctx.save();
 
+    // No existe estado idle: mientras no ataca, el zombi conserva su ciclo walk/run.
+    const movementState = unit.type === 'runner' ? 'run' : 'walk';
     const state = unit.dead ? 'death'
       : unit.attackTimer > 0 ? 'attack'
-      : unit.isMoving ? (unit.type === 'runner' ? 'run' : 'walk')
-      : 'idle';
+      : movementState;
 
     if (unit.flash > 0 && !unit.dead) ctx.globalAlpha = unit.flash > .08 ? .72 : 1;
     ctx.translate(unit.x, unit.y);
 
-    const spriteState = state === 'run' && !SPRITE_CONFIG.runner.run ? 'run' : state;
-    const rendered = drawSpriteAnimation(ctx, unit.type, spriteState, unit.animTime || 0, s);
+    const rendered = drawSpriteAnimation(ctx, unit.type, state, unit.animTime || 0, s);
     if (!rendered) {
       const fallbackAction = state === 'attack' ? 'attack' : 'walk';
       drawZombieArt(ctx, unit.type, elapsed * (unit.type === 'runner' ? 10 : 6) + unit.phase, fallbackAction, unit.flash > .08, s);
