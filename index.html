@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
   <meta name="theme-color" content="#11182a">
-  <meta name="description" content="ZOMBIE RUSH — Nivel 1: El Cementerio Maldito">
+  <meta name="description" content="ZOMBIE RUSH — Campaña 1: El Cementerio Maldito">
   <title>ZOMBIE RUSH — El Cementerio Maldito</title>
   <link rel="stylesheet" href="styles.css">
 </head>
@@ -13,7 +13,18 @@
     <header class="topbar">
       <div class="brand">
         <div class="brand-mark" aria-hidden="true"><span>ZR</span></div>
-        <div class="brand-copy"><strong>ZOMBIE RUSH</strong><small>NIVEL 01 · EL CEMENTERIO MALDITO</small></div>
+        <div class="brand-copy"><strong>ZOMBIE RUSH</strong><small>CAMPAÑA 01 · EL CEMENTERIO MALDITO</small></div>
+      </div>
+      <div class="level-control">
+        <label for="levelSelect">NIVEL</label>
+        <select id="levelSelect" aria-label="Seleccionar nivel de la campaña">
+          <option value="0">1. El Cementerio Maldito</option>
+          <option value="1">2. Entrada de las Criptas</option>
+          <option value="2">3. Patio de las Lápidas</option>
+          <option value="3">4. Mausoleo de la Peste</option>
+          <option value="4">5. Capilla de los Cuervos</option>
+          <option value="5">6. Sepulcro del Guardián</option>
+        </select>
       </div>
       <div class="stats" aria-live="polite">
         <div class="stat energy-stat"><span class="stat-symbol">✦</span><div><b id="energy">100</b><small>ENERGÍA</small></div></div>
@@ -26,7 +37,7 @@
     <section class="battle-wrap" aria-label="Campo de batalla">
       <div class="battle-heading">
         <span><i class="live-dot"></i> CAMPO DE BATALLA</span>
-        <span id="statusText">Despliega tu horda</span>
+        <span id="statusText">Nivel 1 · 5 defensas</span>
       </div>
       <canvas id="battlefield" aria-label="Cementerio y combate de ZOMBIE RUSH"></canvas>
       <div id="message" class="message" role="status" aria-live="polite"></div>
@@ -34,7 +45,7 @@
 
     <section class="army-panel" aria-label="Despliegue de unidades">
       <div class="panel-heading">
-        <div><strong>DESPLIEGA TU HORDA</strong><small>Selecciona una unidad para enviarla al combate</small></div>
+        <div><strong>DESPLIEGA TU HORDA</strong><small id="levelSubtitle">Nivel 1 · Aprende a romper la primera línea de defensas.</small></div>
         <div class="panel-tip">✦ Destruye defensas para recuperar energía</div>
       </div>
       <div class="unit-cards">
@@ -50,18 +61,26 @@
           <canvas class="unit-art" data-portrait="armored" width="96" height="92" aria-hidden="true"></canvas>
           <span class="unit-meta"><b class="unit-name">Blindado</b><strong class="unit-cost">✦ 70</strong><small>Resistente · Pesado</small></span>
         </button>
-        <button class="unit-card giant-card" data-unit="giant" type="button">
+        <button class="unit-card" data-unit="giant" type="button">
           <canvas class="unit-art" data-portrait="giant" width="96" height="92" aria-hidden="true"></canvas>
           <span class="unit-meta"><b class="unit-name">Gigante</b><strong class="unit-cost">✦ 150</strong><small>Devastador · Lento</small></span>
         </button>
+        <button class="unit-card" data-unit="bomber" type="button">
+          <canvas class="unit-art" data-portrait="bomber" width="96" height="92" aria-hidden="true"></canvas>
+          <span class="unit-meta"><b class="unit-name">Explosivo</b><strong class="unit-cost">✦ 95</strong><small>Suicida · Área</small></span>
+        </button>
+        <button class="unit-card" data-unit="toxic" type="button">
+          <canvas class="unit-art" data-portrait="toxic" width="96" height="92" aria-hidden="true"></canvas>
+          <span class="unit-meta"><b class="unit-name">Tóxico</b><strong class="unit-cost">✦ 90</strong><small>Veneno · Desgaste</small></span>
+        </button>
       </div>
       <footer class="bottom-bar">
-        <span id="tipText">Consejo: combina unidades para abrirte paso.</span>
+        <span id="tipText">Consejo: combina unidades y aprovecha las resistencias.</span>
         <button id="restartBtn" type="button">↻ Reiniciar nivel</button>
       </footer>
     </section>
   </main>
   <div class="portrait-tip" aria-hidden="true"><div class="rotate-icon">▱</div><strong>Gira tu teléfono</strong><span>ZOMBIE RUSH se juega en horizontal</span></div>
-  <script src="game.js?v=5"></script>
+  <script src="game.js?v=6"></script>
 </body>
 </html>

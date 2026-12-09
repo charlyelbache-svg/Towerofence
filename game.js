@@ -15,18 +15,76 @@
   const cards = [...document.querySelectorAll('.unit-card')];
 
   const UNIT_TYPES = {
-    walker:  { name: 'Caminante', cost: 25, hp: 180, speed: 47, damage: 27, rate: 1.00, reach: 38, height: 112, width: 66, color: '#8bbd61' },
-    runner:  { name: 'Corredor', cost: 45, hp: 118, speed: 86, damage: 18, rate: 0.58, reach: 34, height: 106, width: 58, color: '#a8c66b' },
-    armored: { name: 'Blindado', cost: 70, hp: 390, speed: 31, damage: 49, rate: 1.34, reach: 44, height: 130, width: 82, color: '#8b9b8b' },
-    giant:   { name: 'Gigante', cost: 150, hp: 900, speed: 22, damage: 108, rate: 1.55, reach: 55, height: 168, width: 108, color: '#83a65e' }
+    walker:  { name: 'Caminante', cost: 25, hp: 180, speed: 47, damage: 27, rate: 1.00, reach: 38, height: 112, width: 66, color: '#8bbd61', role: 'equilibrado' },
+    runner:  { name: 'Corredor', cost: 45, hp: 118, speed: 86, damage: 18, rate: 0.58, reach: 34, height: 106, width: 58, color: '#a8c66b', role: 'ligero' },
+    armored: { name: 'Blindado', cost: 70, hp: 390, speed: 31, damage: 49, rate: 1.34, reach: 44, height: 130, width: 82, color: '#8b9b8b', role: 'blindado' },
+    giant:   { name: 'Gigante', cost: 150, hp: 900, speed: 22, damage: 108, rate: 1.55, reach: 55, height: 168, width: 108, color: '#83a65e', role: 'blindado' },
+    bomber:  { name: 'Explosivo', cost: 95, hp: 185, speed: 54, damage: 115, rate: 1.45, reach: 40, height: 124, width: 78, color: '#b1a05d', role: 'explosivo' },
+    toxic:   { name: 'Tóxico', cost: 90, hp: 260, speed: 35, damage: 19, rate: 1.15, reach: 42, height: 126, width: 78, color: '#78b75c', role: 'toxina' }
   };
 
-  const TOWER_BLUEPRINTS = [
-    { name: 'Torre arquera', short: 'ARQUERO', type: 'archer', hp: 165, range: 285, damage: 15, rate: 1.75, reward: 55, width: 94, height: 130, color: '#9c704a', attack: 'arrow', slot: 0.205 },
-    { name: 'Torre francotiradora', short: 'FRANCOTIRADOR', type: 'sniper', hp: 225, range: 420, damage: 31, rate: 2.35, reward: 70, width: 100, height: 164, color: '#75818e', attack: 'sniper', slot: 0.385 },
-    { name: 'Cañón', short: 'CAÑÓN', type: 'cannon', hp: 270, range: 350, damage: 29, rate: 2.75, reward: 90, width: 112, height: 104, color: '#647181', attack: 'cannon', slot: 0.565 },
-    { name: 'Torre mágica', short: 'MAGA', type: 'magic', hp: 300, range: 345, damage: 23, rate: 1.65, reward: 120, width: 106, height: 174, color: '#9877bd', attack: 'magic', slot: 0.745 },
-    { name: 'Fortaleza', short: 'FORTALEZA', type: 'fortress', hp: 590, range: 365, damage: 18, rate: 1.10, reward: 0, width: 182, height: 194, color: '#8e765f', attack: 'volley', slot: 0.905 }
+  // Las estadísticas se definen una sola vez. Cada nivel elige una combinación
+  // y aplica multiplicadores graduales sin cambiar la identidad de las torres.
+  const TOWER_DEFS = {
+    archer:   { name: 'Torre arquera', short: 'ARQUERO', type: 'archer', hp: 165, range: 285, damage: 15, rate: 1.75, reward: 55, width: 114, height: 166, color: '#9c704a', attack: 'arrow' },
+    sniper:   { name: 'Torre francotiradora', short: 'FRANCOTIRADOR', type: 'sniper', hp: 225, range: 420, damage: 31, rate: 2.35, reward: 70, width: 120, height: 166, color: '#75818e', attack: 'sniper' },
+    cannon:   { name: 'Cañón', short: 'CAÑÓN', type: 'cannon', hp: 270, range: 350, damage: 29, rate: 2.75, reward: 90, width: 112, height: 104, color: '#647181', attack: 'cannon' },
+    magic:    { name: 'Torre mágica', short: 'MAGA', type: 'magic', hp: 300, range: 345, damage: 23, rate: 1.65, reward: 120, width: 106, height: 184, color: '#9877bd', attack: 'magic' },
+    frost:    { name: 'Torre de hielo', short: 'HIELO', type: 'frost', hp: 245, range: 300, damage: 12, rate: 1.50, reward: 105, width: 116, height: 154, color: '#77cde5', attack: 'frost' },
+    plague:   { name: 'Torre de peste', short: 'PESTE', type: 'plague', hp: 285, range: 315, damage: 10, rate: 1.45, reward: 115, width: 116, height: 164, color: '#8ebd68', attack: 'plague' },
+    fortress: { name: 'Fortaleza', short: 'FORTALEZA', type: 'fortress', hp: 590, range: 365, damage: 18, rate: 1.10, reward: 0, width: 182, height: 194, color: '#8e765f', attack: 'volley' },
+    boss:     { name: 'Guardián del Sepulcro', short: 'GUARDIÁN', type: 'boss', hp: 1380, range: 360, damage: 29, rate: 1.55, reward: 260, width: 190, height: 220, color: '#9b735d', attack: 'curse' }
+  };
+
+  const CAMPAIGN_LEVELS = [
+    {
+      name: 'El Cementerio Maldito', subtitle: 'Nivel 1 · Aprende a romper la primera línea de defensas.', energy: 100, hpScale: 1, damageScale: 1,
+      palette: { sky: ['#202b4b', '#4a5874'], ground: ['#344b3d', '#17282c'], mist: '#b6c6bd27' },
+      towers: [
+        { type: 'archer', slot: .205 }, { type: 'sniper', slot: .385 }, { type: 'cannon', slot: .565 },
+        { type: 'magic', slot: .745 }, { type: 'fortress', slot: .905 }
+      ]
+    },
+    {
+      name: 'La Entrada de las Criptas', subtitle: 'Nivel 2 · Dos puestos de arquería protegen el camino.', energy: 120, hpScale: 1.05, damageScale: 1.03,
+      palette: { sky: ['#1d2d48', '#536277'], ground: ['#34483f', '#182b30'], mist: '#c0cbdc30' },
+      towers: [
+        { type: 'archer', slot: .16 }, { type: 'sniper', slot: .35 }, { type: 'archer', slot: .54 },
+        { type: 'cannon', slot: .73 }, { type: 'fortress', slot: .91 }
+      ]
+    },
+    {
+      name: 'El Patio de las Lápidas', subtitle: 'Nivel 3 · La torre de hielo ralentiza a toda la horda.', energy: 135, hpScale: 1.10, damageScale: 1.08,
+      palette: { sky: ['#26334d', '#65758a'], ground: ['#3d514d', '#203039'], mist: '#b9d9e83b' },
+      towers: [
+        { type: 'sniper', slot: .14 }, { type: 'archer', slot: .32 }, { type: 'frost', slot: .50 },
+        { type: 'cannon', slot: .69 }, { type: 'fortress', slot: .91 }
+      ]
+    },
+    {
+      name: 'El Mausoleo de la Peste', subtitle: 'Nivel 4 · Las defensas tóxicas castigan a los grupos.', energy: 150, hpScale: 1.16, damageScale: 1.10,
+      palette: { sky: ['#302945', '#65576f'], ground: ['#40503d', '#1d2b29'], mist: '#a3c18e35' },
+      towers: [
+        { type: 'archer', slot: .13 }, { type: 'plague', slot: .29 }, { type: 'sniper', slot: .46 },
+        { type: 'magic', slot: .63 }, { type: 'cannon', slot: .79 }, { type: 'fortress', slot: .93 }
+      ]
+    },
+    {
+      name: 'La Capilla de los Cuervos', subtitle: 'Nivel 5 · Hielo, peste y magia cubren todas las distancias.', energy: 170, hpScale: 1.23, damageScale: 1.15,
+      palette: { sky: ['#28283f', '#665c75'], ground: ['#39483d', '#19272c'], mist: '#b6a8d13b' },
+      towers: [
+        { type: 'sniper', slot: .12 }, { type: 'frost', slot: .27 }, { type: 'plague', slot: .42 },
+        { type: 'magic', slot: .58 }, { type: 'cannon', slot: .74 }, { type: 'fortress', slot: .92 }
+      ]
+    },
+    {
+      name: 'El Sepulcro del Guardián', subtitle: 'Nivel 6 · Jefe final: rompe el escudo del Guardián y destrúyelo.', energy: 195, hpScale: 1.28, damageScale: 1.18,
+      palette: { sky: ['#211d37', '#57475f'], ground: ['#38433b', '#171f29'], mist: '#b4a1cf45' },
+      towers: [
+        { type: 'archer', slot: .12 }, { type: 'sniper', slot: .27 }, { type: 'frost', slot: .42 },
+        { type: 'plague', slot: .57 }, { type: 'magic', slot: .72 }, { type: 'boss', slot: .91 }
+      ]
+    }
   ];
 
   const MAX_UNITS = 32;
@@ -36,6 +94,10 @@
   let elapsed = 0, lastFrame = 0, paused = false, ended = false, outcome = '';
   let spawnCooldown = Object.create(null), messageTimer = 0, finishTimer = 0, shake = 0;
   let backgroundSeed = 0;
+  let currentLevelIndex = 0;
+  let activeLevel = CAMPAIGN_LEVELS[0];
+  const levelSelect = $('levelSelect');
+  const levelSubtitleEl = $('levelSubtitle');
 
   // ---------- RECURSOS PNG: spritesheets y retratos ----------
   // Los sprites se guardan en assets/ junto a game.js. Los zombis no usan
@@ -84,18 +146,25 @@
   loadGameImage('assets/zombies/armored/armored_reference.png', referenceImages, 'armored');
   loadGameImage('assets/zombies/giant/giant_reference.png', referenceImages, 'giant');
 
-  // ---------- TORRE ARQUERA: arte estático + animaciones + proyectil ----------
+  // ---------- TORRES CON ARTE PNG ----------
   const ARCHER_ART = {
     tower: 'assets/towers/archer/archer_tower.png',
     idle: { file: 'assets/towers/archer/archer_idle.png', frames: 4, fps: 4 },
     attack: { file: 'assets/towers/archer/archer_attack.png', frames: 6, fps: 12 },
     arrow: 'assets/towers/archer/arrow.png'
   };
+  const SNIPER_ART = {
+    tower: 'assets/towers/sniper/sniper_tower.png',
+    idle: { file: 'assets/towers/sniper/sniper_idle.png', frames: 4, fps: 4 }
+  };
   const archerImages = Object.create(null);
+  const sniperImages = Object.create(null);
   loadGameImage(ARCHER_ART.tower, archerImages, 'tower');
   loadGameImage(ARCHER_ART.idle.file, archerImages, 'idle');
   loadGameImage(ARCHER_ART.attack.file, archerImages, 'attack');
   loadGameImage(ARCHER_ART.arrow, archerImages, 'arrow');
+  loadGameImage(SNIPER_ART.tower, sniperImages, 'tower');
+  loadGameImage(SNIPER_ART.idle.file, sniperImages, 'idle');
 
   function imageReady(image) {
     return !!(image && image.complete && image.naturalWidth > 0);
@@ -158,16 +227,30 @@
   }
 
   function makeTowers() {
-    return TOWER_BLUEPRINTS.map((b, i) => ({
-      ...b, x: W * b.slot, hp: b.hp, maxHp: b.hp,
-      cooldown: 0.6 + i * 0.16, hitFlash: 0, rewarded: false, destroyedAt: 0,
-      animTime: 0, attackTimer: 0
-    }));
+    return activeLevel.towers.map((entry, i) => {
+      const base = TOWER_DEFS[entry.type];
+      const hp = Math.round(base.hp * activeLevel.hpScale);
+      return {
+        ...base, ...entry, x: W * entry.slot, hp, maxHp: hp,
+        damage: Math.round(base.damage * activeLevel.damageScale),
+        cooldown: 0.55 + i * 0.13, hitFlash: 0, rewarded: false, destroyedAt: 0,
+        animTime: 0, attackTimer: 0, poisonTimer: 0, poisonTick: 0, poisonDps: 0,
+        bossPhase: 1, bossShield: 0, bossShieldCooldown: 7.5
+      };
+    });
   }
 
-  function reset() {
+  function startLevel(index, showIntro = true) {
+    currentLevelIndex = Math.max(0, Math.min(CAMPAIGN_LEVELS.length - 1, index));
+    activeLevel = CAMPAIGN_LEVELS[currentLevelIndex];
+    if (levelSelect) levelSelect.value = String(currentLevelIndex);
+    if (levelSubtitleEl) levelSubtitleEl.textContent = activeLevel.subtitle;
+    reset(showIntro);
+  }
+
+  function reset(showIntro = true) {
     window.clearTimeout(finishTimer);
-    energy = 100;
+    energy = activeLevel.energy;
     units = [];
     towers = makeTowers();
     projectiles = [];
@@ -181,10 +264,11 @@
     spawnCooldown = Object.create(null);
     pauseBtn.textContent = 'Ⅱ';
     pauseBtn.setAttribute('aria-label', 'Pausar partida');
-    statusEl.textContent = 'Despliega tu horda';
-    $('tipText').textContent = 'Consejo: combina unidades para abrirte paso.';
+    statusEl.textContent = `NIVEL ${currentLevelIndex + 1} · ${activeLevel.name.toUpperCase()}`;
+    $('tipText').textContent = 'Consejo: combina unidades y aprovecha las resistencias.';
+    restartBtn.textContent = '↻ Reiniciar nivel';
     messageEl.classList.remove('show');
-    showMessage('EL CEMENTERIO MALDITO · ¡Derriba las defensas!', 3000);
+    if (showIntro) showMessage(`NIVEL ${currentLevelIndex + 1} · ${activeLevel.name.toUpperCase()}`, 2600);
     syncUI();
   }
 
@@ -200,7 +284,7 @@
     });
     if (!ended && !paused) {
       const count = liveTowers().length;
-      statusEl.textContent = count ? `Quedan ${count} defensas enemigas` : '¡LA FORTALEZA ESTÁ CAYENDO!';
+      statusEl.textContent = count ? `Nivel ${currentLevelIndex + 1} · ${count} defensas` : '¡ÚLTIMA DEFENSA DESTRUIDA!';
     }
   }
 
@@ -216,7 +300,8 @@
     units.push({
       ...spec, type, x: 36 * S - offset * 9 * S, y: roadY(),
       maxHp: spec.hp, attackCooldown: 0.25 + Math.random() * 0.25,
-      slowTimer: 0, flash: 0, phase: Math.random() * Math.PI * 2,
+      slowTimer: 0, poisonTimer: 0, poisonTick: 0, poisonDps: 0,
+      flash: 0, phase: Math.random() * Math.PI * 2,
       animTime: Math.random() * 0.2, attackTimer: 0, isMoving: true, dead: false,
       id: `${elapsed.toFixed(3)}-${Math.random().toString(36).slice(2, 8)}`
     });
@@ -235,7 +320,14 @@
     showMessage(paused ? 'PAUSA' : '¡A POR ELLOS!', 1200);
     syncUI();
   });
-  restartBtn.addEventListener('click', reset);
+  restartBtn.addEventListener('click', () => {
+    if (ended && outcome === 'victory' && currentLevelIndex < CAMPAIGN_LEVELS.length - 1) {
+      startLevel(currentLevelIndex + 1);
+    } else {
+      reset();
+    }
+  });
+  if (levelSelect) levelSelect.addEventListener('change', () => startLevel(Number(levelSelect.value)));
 
   function addFloatText(x, y, text, color = '#fff') {
     floatingTexts.push({ x, y, text, color, life: 1.0, maxLife: 1.0 });
@@ -257,9 +349,13 @@
     return next;
   }
 
-  function applyDamageToUnit(unit, damage, color = '#ff8b78') {
+  function applyDamageToUnit(unit, damage, color = '#ff8b78', damageType = 'physical') {
     if (!unit || unit.hp <= 0 || unit.dead) return;
-    unit.hp -= damage;
+    let effectiveDamage = damage;
+    if (unit.type === 'armored' && damageType === 'physical') effectiveDamage *= 0.66;
+    if (unit.type === 'giant' && damageType === 'physical') effectiveDamage *= 0.84;
+    if (unit.type === 'bomber' && damageType === 'explosive') effectiveDamage *= 0.78;
+    unit.hp -= effectiveDamage;
     unit.flash = 0.16;
     if (unit.hp <= 0) {
       unit.hp = 0;
@@ -271,19 +367,28 @@
     }
   }
 
+  function applyTowerPoison(tower, duration = 4, dps = 7) {
+    if (!tower || tower.hp <= 0) return;
+    tower.poisonTimer = Math.max(tower.poisonTimer || 0, duration);
+    tower.poisonDps = Math.max(tower.poisonDps || 0, dps);
+    tower.poisonTick = Math.min(tower.poisonTick || 0.35, 0.35);
+  }
+
   function damageTower(tower, damage, sourceX) {
-    if (tower.hp <= 0) return;
-    tower.hp = Math.max(0, tower.hp - damage);
+    if (!tower || tower.hp <= 0) return;
+    let effectiveDamage = damage;
+    if (tower.type === 'boss' && tower.bossShield > 0) effectiveDamage *= 0.48;
+    tower.hp = Math.max(0, tower.hp - effectiveDamage);
     tower.hitFlash = 0.14;
     if (tower.hp <= 0 && !tower.rewarded) {
       tower.rewarded = true;
       tower.destroyedAt = elapsed;
       energy += tower.reward;
-      burst(tower.x, roadY() - 20 * S, '#ffbf65', 22, 1.55);
+      burst(tower.x, roadY() - 20 * S, tower.type === 'boss' ? '#b9a0e9' : '#ffbf65', tower.type === 'boss' ? 34 : 22, tower.type === 'boss' ? 1.8 : 1.55);
       addFloatText(tower.x, roadY() - tower.height * S - 18 * S, tower.reward ? `+${tower.reward} ✦` : '¡DESTRUIDA!', '#ffe27d');
-      shake = 0.42;
-      showMessage(tower.reward ? `${tower.name.toUpperCase()} DESTRUIDA · +${tower.reward} ENERGÍA` : '¡FORTALEZA DESTRUIDA! ¡VICTORIA!', 2600);
-      if (tower.type === 'fortress') {
+      shake = tower.type === 'boss' ? 0.85 : 0.42;
+      showMessage(tower.type === 'boss' ? '¡EL GUARDIÁN DEL SEPULCRO HA CAÍDO!' : `${tower.name.toUpperCase()} DESTRUIDA · +${tower.reward} ENERGÍA`, 2400);
+      if (liveTowers().length === 0 && !ended) {
         finishTimer = window.setTimeout(() => finishGame('victory'), 850);
       }
       syncUI();
@@ -306,9 +411,21 @@
       splashDamage: options.splashDamage || 0,
       chainDamage: options.chainDamage || 0,
       slow: options.slow || 0,
+      poison: options.poison || 0,
+      poisonDps: options.poisonDps || 0,
+      damageType: options.damageType || 'physical',
       delay: Math.max(0, options.delay || 0),
       angle: 0
     });
+  }
+
+  function towerDamageAgainst(tower, target) {
+    let multiplier = 1;
+    // Contrajuego: la magia atraviesa parte de la armadura y el hielo castiga a los rápidos.
+    if (tower.type === 'magic' && target.role === 'blindado') multiplier = 1.55;
+    if (tower.type === 'frost' && target.type === 'runner') multiplier = 1.35;
+    if (tower.type === 'sniper' && target.type === 'bomber') multiplier = 1.18;
+    return Math.round(tower.damage * multiplier);
   }
 
   function towerShoot(tower) {
@@ -317,24 +434,34 @@
       .sort((a, b) => b.x - a.x);
     if (!candidates.length) return false;
     const target = candidates[0];
+    const hitDamage = towerDamageAgainst(tower, target);
     if (tower.attack === 'arrow') {
       if (tower.type === 'archer') {
         tower.animTime = 0;
         tower.attackTimer = ARCHER_ART.attack.frames / ARCHER_ART.attack.fps;
       }
-      makeProjectile(tower, target, tower.damage, {
+      makeProjectile(tower, target, hitDamage, {
         speed: 520, color: '#f8d38a', type: 'arrow',
         // La flecha sale cuando el fotograma de suelta del arquero ya se ha mostrado.
-        delay: 4.5 / ARCHER_ART.attack.fps
+        delay: 4.5 / ARCHER_ART.attack.fps, damageType: 'physical'
       });
     } else if (tower.attack === 'sniper') {
-      makeProjectile(tower, target, tower.damage, { speed: 680, color: '#ff876f', type: 'sniper' });
+      tower.animTime = 0;
+      tower.attackTimer = 0.18;
+      makeProjectile(tower, target, hitDamage, { speed: 680, color: '#ff876f', type: 'sniper' });
     } else if (tower.attack === 'cannon') {
-      makeProjectile(tower, target, tower.damage, { speed: 310, color: '#ffb15f', type: 'cannon', radius: 105, splashDamage: Math.round(tower.damage * 0.62) });
+      makeProjectile(tower, target, hitDamage, { speed: 310, color: '#ffb15f', type: 'cannon', radius: 105, splashDamage: Math.round(hitDamage * 0.62), damageType: 'explosive' });
     } else if (tower.attack === 'magic') {
-      makeProjectile(tower, target, tower.damage, { speed: 390, color: '#c4a1ff', type: 'magic', chainDamage: 13, slow: 1.35 });
+      makeProjectile(tower, target, hitDamage, { speed: 390, color: '#c4a1ff', type: 'magic', chainDamage: 13, slow: 1.35, damageType: 'magic' });
+    } else if (tower.attack === 'frost') {
+      makeProjectile(tower, target, hitDamage, { speed: 420, color: '#9deaff', type: 'frost', slow: 2.2, damageType: 'frost' });
+    } else if (tower.attack === 'plague') {
+      makeProjectile(tower, target, hitDamage, { speed: 360, color: '#a3d95f', type: 'plague', slow: 0.5, poison: 4.2, poisonDps: 5, splashDamage: 5, radius: 55, damageType: 'poison' });
+    } else if (tower.attack === 'curse') {
+      const phaseDamage = tower.bossPhase >= 3 ? Math.round(hitDamage * 1.28) : tower.bossPhase === 2 ? Math.round(hitDamage * 1.12) : hitDamage;
+      makeProjectile(tower, target, phaseDamage, { speed: 390, color: '#c38cff', type: 'curse', slow: 1.55, splashDamage: 12, radius: 72, damageType: 'magic' });
     } else {
-      candidates.slice(0, 2).forEach((u, i) => makeProjectile(tower, u, tower.damage, { speed: 500, color: '#ffbc78', type: i ? 'bolt2' : 'bolt' }));
+      candidates.slice(0, 2).forEach((u, i) => makeProjectile(tower, u, towerDamageAgainst(tower, u), { speed: 500, color: '#ffbc78', type: i ? 'bolt2' : 'bolt', damageType: 'physical' }));
     }
     return true;
   }
@@ -342,15 +469,20 @@
   function impactProjectile(p) {
     const target = p.target;
     if (!target || target.hp <= 0 || !units.includes(target)) return;
-    applyDamageToUnit(target, p.damage);
+    applyDamageToUnit(target, p.damage, '#ff8b78', p.damageType || 'physical');
     if (p.slow) target.slowTimer = Math.max(target.slowTimer, p.slow);
+    if (p.poison) {
+      target.poisonTimer = Math.max(target.poisonTimer || 0, p.poison);
+      target.poisonDps = Math.max(target.poisonDps || 0, p.poisonDps || 4);
+      target.poisonTick = Math.min(target.poisonTick || .45, .45);
+    }
     if (p.chainDamage) {
       const second = units.filter(u => u !== target && u.hp > 0 && Math.abs(u.x - target.x) < 112 * S)
         .sort((a, b) => Math.abs(a.x - target.x) - Math.abs(b.x - target.x))[0];
-      if (second) applyDamageToUnit(second, p.chainDamage, '#d5b2ff');
+      if (second) applyDamageToUnit(second, p.chainDamage, '#d5b2ff', 'magic');
     }
     if (p.splashDamage) {
-      units.forEach(u => { if (u !== target && u.hp > 0 && Math.abs(u.x - target.x) <= p.radius) applyDamageToUnit(u, p.splashDamage, '#ffbd70'); });
+      units.forEach(u => { if (u !== target && u.hp > 0 && Math.abs(u.x - target.x) <= p.radius) applyDamageToUnit(u, p.splashDamage, '#ffbd70', p.damageType || 'explosive'); });
       burst(target.x, roadY() - 18 * S, '#ffb15f', 15, 1.25);
     } else {
       burst(target.x, roadY() - 35 * S, p.type === 'magic' ? '#d1a8ff' : '#ffe09a', 5, 0.65);
@@ -366,6 +498,15 @@
       }
 
       unit.animTime = (unit.animTime || 0) + dt;
+      if (unit.poisonTimer > 0) {
+        unit.poisonTimer = Math.max(0, unit.poisonTimer - dt);
+        unit.poisonTick = (unit.poisonTick || 0) - dt;
+        if (unit.poisonTick <= 0) {
+          unit.poisonTick = 0.75;
+          applyDamageToUnit(unit, (unit.poisonDps || 4) * 0.75, '#a6e36d', 'poison');
+        }
+      }
+      if (unit.dead) return;
       unit.attackCooldown -= dt;
       unit.flash = Math.max(0, unit.flash - dt);
       unit.slowTimer = Math.max(0, unit.slowTimer - dt);
@@ -377,15 +518,29 @@
         const stopAt = targetTower.x - targetTower.width * s * 0.43 - unit.width * s * 0.30;
         if (unit.x >= stopAt) {
           if (unit.attackCooldown <= 0) {
-            damageTower(targetTower, unit.damage, unit.x);
-            unit.attackCooldown = unit.rate;
-            const attackConfig = SPRITE_CONFIG[unit.type] && SPRITE_CONFIG[unit.type].attack;
-            const attackDuration = attackConfig ? attackConfig.frames / attackConfig.fps : 8 / 12;
-            // Si el siguiente golpe llega antes de terminar la animación, no la reinicia:
-            // así el Corredor también puede completar su secuencia visual sin cambiar su daño.
-            if (unit.attackTimer <= 0) {
+            if (unit.type === 'bomber') {
+              // El Explosivo se sacrifica y daña también las defensas contiguas.
+              damageTower(targetTower, unit.damage, unit.x);
+              towers.forEach(other => {
+                if (other !== targetTower && other.hp > 0 && Math.abs(other.x - targetTower.x) <= 175 * S) {
+                  damageTower(other, Math.round(unit.damage * 0.38), unit.x);
+                }
+              });
+              burst(unit.x, roadY() - 24 * S, '#ffad4f', 28, 1.9);
+              addFloatText(unit.x, roadY() - 82 * S, '¡BOOM!', '#ffd27a');
+              unit.dead = true;
               unit.animTime = 0;
-              unit.attackTimer = attackDuration;
+              unit.attackTimer = 0;
+            } else {
+              damageTower(targetTower, unit.damage, unit.x);
+              if (unit.type === 'toxic') applyTowerPoison(targetTower, 4.5, 7);
+              unit.attackCooldown = unit.rate;
+              const attackConfig = SPRITE_CONFIG[unit.type] && SPRITE_CONFIG[unit.type].attack;
+              const attackDuration = attackConfig ? attackConfig.frames / attackConfig.fps : 8 / 12;
+              if (unit.attackTimer <= 0) {
+                unit.animTime = 0;
+                unit.attackTimer = attackDuration;
+              }
             }
           }
         } else {
@@ -405,7 +560,7 @@
     units = units.filter(u => {
       if (!u.dead) return true;
       const deathConfig = SPRITE_CONFIG[u.type] && SPRITE_CONFIG[u.type].death;
-      const deathDuration = deathConfig ? deathConfig.frames / deathConfig.fps : 8 / 12;
+      const deathDuration = deathConfig ? deathConfig.frames / deathConfig.fps : (u.type === 'bomber' ? 0.55 : 0.7);
       return (u.animTime || 0) < deathDuration;
     });
   }
@@ -415,12 +570,37 @@
       if (tower.hp <= 0) return;
       tower.cooldown -= dt;
       tower.hitFlash = Math.max(0, tower.hitFlash - dt);
-      if (tower.type === 'archer') {
-        tower.animTime += dt;
-        tower.attackTimer = Math.max(0, tower.attackTimer - dt);
+      tower.animTime = (tower.animTime || 0) + dt;
+      tower.attackTimer = Math.max(0, (tower.attackTimer || 0) - dt);
+
+      if (tower.poisonTimer > 0) {
+        tower.poisonTimer = Math.max(0, tower.poisonTimer - dt);
+        tower.poisonTick -= dt;
+        if (tower.poisonTick <= 0) {
+          tower.poisonTick = .75;
+          damageTower(tower, tower.poisonDps * .75, tower.x - 1);
+        }
       }
+
+      if (tower.type === 'boss') {
+        const healthRatio = tower.hp / tower.maxHp;
+        const nextPhase = healthRatio <= .28 ? 3 : healthRatio <= .62 ? 2 : 1;
+        if (nextPhase !== tower.bossPhase) {
+          tower.bossPhase = nextPhase;
+          showMessage(nextPhase === 2 ? 'EL GUARDIÁN DESPIERTA · FASE II' : 'EL GUARDIÁN ENTRA EN FURIA · FASE III', 2100);
+          burst(tower.x, roadY() - 105 * S, '#b88bea', 18, 1.25);
+        }
+        tower.bossShieldCooldown -= dt;
+        if (healthRatio < .72 && tower.bossShieldCooldown <= 0 && tower.bossShield <= 0) {
+          tower.bossShield = 2.8;
+          tower.bossShieldCooldown = 12.5;
+          showMessage('¡EL GUARDIÁN LEVANTA SU ESCUDO!', 1500);
+        }
+        tower.bossShield = Math.max(0, tower.bossShield - dt);
+      }
+
       if (tower.cooldown <= 0) {
-        if (towerShoot(tower)) tower.cooldown = tower.rate;
+        if (towerShoot(tower)) tower.cooldown = tower.type === 'boss' && tower.bossPhase >= 3 ? tower.rate * .72 : tower.rate;
         else tower.cooldown = 0.14;
       }
     });
@@ -451,13 +631,16 @@
     ended = true;
     outcome = result;
     if (result === 'victory') {
-      statusEl.textContent = '¡VICTORIA!';
-      $('tipText').textContent = '¡El Cementerio Maldito ha caído!';
-      showMessage('¡LA FORTALEZA HA CAÍDO! · NIVEL COMPLETADO', 6000);
+      const isFinal = currentLevelIndex === CAMPAIGN_LEVELS.length - 1;
+      statusEl.textContent = isFinal ? '¡CEMENTERIO COMPLETADO!' : '¡VICTORIA!';
+      $('tipText').textContent = isFinal ? 'Has derrotado al Guardián del Sepulcro.' : 'La horda ha conquistado esta zona.';
+      restartBtn.textContent = isFinal ? '↻ Repetir nivel' : 'Siguiente nivel →';
+      showMessage(isFinal ? '¡EL GUARDIÁN HA CAÍDO! · CEMENTERIO COMPLETADO' : `¡${activeLevel.name.toUpperCase()} CONQUISTADO!`, 4200);
     } else {
       statusEl.textContent = 'HORDA ELIMINADA';
-      $('tipText').textContent = 'La horda ha sido derrotada. Vuelve a intentarlo.';
-      showMessage('TE HAS QUEDADO SIN ZOMBIS Y SIN ENERGÍA', 6000);
+      $('tipText').textContent = 'La horda ha sido derrotada. Cambia tu combinación y vuelve a intentarlo.';
+      restartBtn.textContent = '↻ Reintentar nivel';
+      showMessage('TE HAS QUEDADO SIN ZOMBIS Y SIN ENERGÍA', 4200);
     }
     syncUI();
   }
@@ -516,9 +699,10 @@
 
   function drawBackground() {
     const s = S, y = roadY();
+    const palette = activeLevel.palette;
     const sky = ctx.createLinearGradient(0, 0, 0, H);
-    sky.addColorStop(0, '#202b4b');
-    sky.addColorStop(0.48, '#4a5874');
+    sky.addColorStop(0, palette.sky[0]);
+    sky.addColorStop(0.48, palette.sky[1]);
     sky.addColorStop(1, '#273b42');
     ctx.fillStyle = sky; ctx.fillRect(0, 0, W, H);
 
@@ -557,12 +741,12 @@
 
     // Niebla por detrás de lápidas y camino.
     const mist = ctx.createLinearGradient(0, H * .52, 0, H * .79);
-    mist.addColorStop(0, '#a9b9bd00'); mist.addColorStop(.55, '#b6c6bd27'); mist.addColorStop(1, '#b6c6bd00');
+    mist.addColorStop(0, '#a9b9bd00'); mist.addColorStop(.55, palette.mist); mist.addColorStop(1, '#b6c6bd00');
     ctx.fillStyle = mist; ctx.fillRect(0, H*.5, W, H*.3);
 
     // Campo y suelo.
     const ground = ctx.createLinearGradient(0, H*.58, 0, H);
-    ground.addColorStop(0, '#344b3d'); ground.addColorStop(.35, '#263d34'); ground.addColorStop(1, '#17282c');
+    ground.addColorStop(0, palette.ground[0]); ground.addColorStop(.35, '#263d34'); ground.addColorStop(1, palette.ground[1]);
     ctx.fillStyle = ground; ctx.fillRect(0, H*.58, W, H*.42);
 
     // Siluetas de lápidas y rejas en el plano medio.
@@ -659,6 +843,10 @@
   // ---------- ZOMBIS: siluetas vectoriales provisionales ----------
   function drawZombieArt(c, type, phase, action = 'walk', flash = false, size = 1) {
     c.save(); c.scale(size,size);
+    if (action === 'death') {
+      c.rotate(Math.min(1.12, Math.max(0, phase * 1.8)));
+      c.scale(1, Math.max(.55, 1 - phase * .28));
+    }
     const swing = Math.sin(phase) * (action === 'attack' ? 0.16 : 0.42);
     const bob = action === 'walk' ? Math.abs(Math.sin(phase*2))*2 : action === 'attack' ? -3 : 0;
     const outline = '#18232a';
@@ -693,6 +881,26 @@
       poly(c,[[0,-100],[8,-112],[22,-107],[34,-96],[25,-91],[7,-93]],'#45633c',outline,2);
       ellipse(c,23,-94,3.5,4,'#f5db83',outline,1.4); ellipse(c,34,-92,2.3,2.3,'#17242a',null,0);
       line(c,17,-82,31,-79,'#4a3831',2.5);
+    } else if (type === 'bomber') {
+      // Explosivo: cuerpo más ancho, cinturón de cargas y una bomba visible a la espalda.
+      rr(c,-30,-86,62,57,13,'#675447',outline,5);
+      poly(c,[[-28,-78],[-12,-92],[18,-84],[27,-57],[-13,-50]],'#846047',outline,3);
+      line(c,-24,-60,-43-swing*8,-38,outline,13); line(c,-43-swing*8,-38,-50,-28,skin,11);
+      line(c,24,-61,42+swing*8,-39,outline,12); line(c,42+swing*8,-39,49,-30,skin,10);
+      ellipse(c,5,-111,23,22,skin,outline,4);
+      poly(c,[[-17,-116],[-13,-134],[7,-140],[25,-125],[25,-111],[9,-119],[-2,-116]],'#29343a',outline,3);
+      ellipse(c,0,-112,4,4,'#ffe47a',outline,1.5); ellipse(c,15,-111,4,4,'#ffe47a',outline,1.5);
+      rr(c,-38,-96,20,32,5,'#a34d34','#2a2427',3); line(c,-29,-98,-29,-111,'#e1b45d',3); ellipse(c,-29,-112,4,4,'#ffcb6d','#3a2a26',1.5);
+    } else if (type === 'toxic') {
+      rr(c,-28,-83,57,55,13,'#566446',outline,5);
+      poly(c,[[-27,-77],[-10,-91],[18,-81],[28,-55],[-16,-48]],'#567e48',outline,3);
+      line(c,-22,-64,-43-swing*8,-43,outline,12); line(c,-43-swing*8,-43,-50,-33,'#8fd45e',10);
+      line(c,24,-63,42+swing*8,-42,outline,13); line(c,42+swing*8,-42,48,-32,'#8fd45e',10);
+      ellipse(c,4,-108,23,22,'#80c653',outline,4);
+      poly(c,[[-18,-114],[-13,-132],[7,-138],[25,-122],[25,-108],[8,-116],[-3,-113]],'#354d36',outline,3);
+      ellipse(c,0,-109,4,4,'#dcff8a',outline,1.5); ellipse(c,15,-108,4,4,'#dcff8a',outline,1.5);
+      // Ampolla tóxica dorsal.
+      rr(c,22,-91,18,30,5,'#8ac65b','#29362b',2.5); ellipse(c,31,-88,7,5,'#cbf77a','#344a2b',1.5);
     } else if (type === 'armored') {
       rr(c,-28,-82,58,55,12,shirt,outline,5);
       poly(c,[[-27,-73],[-42,-86],[-38,-104],[-19,-98],[-15,-83]],'#849096',outline,4);
@@ -771,8 +979,8 @@
 
     const rendered = drawSpriteAnimation(ctx, unit.type, state, unit.animTime || 0, s);
     if (!rendered) {
-      const fallbackAction = state === 'attack' ? 'attack' : 'walk';
-      drawZombieArt(ctx, unit.type, elapsed * (unit.type === 'runner' ? 10 : 6) + unit.phase, fallbackAction, unit.flash > .08, s);
+      const fallbackAction = state === 'attack' ? 'attack' : state === 'death' ? 'death' : 'walk';
+      drawZombieArt(ctx, unit.type, unit.animTime || elapsed * 6, fallbackAction, unit.flash > .08, s);
     }
     ctx.restore();
 
@@ -838,17 +1046,37 @@
   }
 
   function drawSniper(t) {
-    const s=S; ctx.save(); ctx.translate(t.x,roadY()); ctx.scale(s,s);
-    poly(ctx,[[-37,0],[-31,-127],[-23,-146],[24,-146],[32,-127],[38,0]],'#727b7d','#202a32',4);
-    rr(ctx,-45,-133,90,15,4,'#a1a49a','#273039',4);
-    for(let i=-1;i<=1;i++) rr(ctx,i*25-7,-151,14,21,3,'#68737a','#273039',3);
-    rr(ctx,-27,-98,54,7,2,'#444f57',null,0);
-    rr(ctx,-12,-78,24,37,5,'#283b45','#17232b',3);
-    // tirador y rifle mirando a la izquierda
-    ellipse(ctx,-1,-149,10,10,'#d5a777','#1c2931',2.5);
-    rr(ctx,-13,-139,23,18,5,'#596c5b','#202b32',2.5);
-    line(ctx,-17,-132,-35,-137,'#202930',4); line(ctx,-35,-137,-58,-137,'#202930',4); line(ctx,-55,-137,-55,-133,'#d4b56d',2);
-    line(ctx,12,-134,24,-123,'#202930',3);
+    const s = S;
+    const towerImage = sniperImages.tower;
+    const idleImage = sniperImages.idle;
+    ctx.save();
+    ctx.translate(t.x, roadY());
+    ctx.scale(s, s);
+
+    if (imageReady(towerImage)) {
+      // Torre completa con parapeto, mira y banderas azules.
+      ctx.drawImage(towerImage, -89, -166, 178, 166);
+      if (imageReady(idleImage)) {
+        const frame = Math.floor((t.animTime || elapsed) * SNIPER_ART.idle.fps) % SNIPER_ART.idle.frames;
+        // El tirador queda apoyado detrás del parapeto superior, con el rifle hacia la izquierda.
+        ctx.drawImage(idleImage, frame * 512, 0, 512, 512, -42, -174, 84, 84);
+      }
+    } else {
+      // Dibujo vectorial de respaldo si los PNG aún no están en assets.
+      poly(ctx,[[-37,0],[-31,-127],[-23,-146],[24,-146],[32,-127],[38,0]],'#727b7d','#202a32',4);
+      rr(ctx,-45,-133,90,15,4,'#a1a49a','#273039',4);
+      for(let i=-1;i<=1;i++) rr(ctx,i*25-7,-151,14,21,3,'#68737a','#273039',3);
+      rr(ctx,-27,-98,54,7,2,'#444f57',null,0);
+      rr(ctx,-12,-78,24,37,5,'#283b45','#17232b',3);
+      ellipse(ctx,-1,-149,10,10,'#d5a777','#1c2931',2.5);
+      rr(ctx,-13,-139,23,18,5,'#596c5b','#202b32',2.5);
+      line(ctx,-17,-132,-35,-137,'#202930',4); line(ctx,-35,-137,-58,-137,'#202930',4); line(ctx,-55,-137,-55,-133,'#d4b56d',2);
+      line(ctx,12,-134,24,-123,'#202930',3);
+    }
+    if (t.attackTimer > 0) {
+      ctx.globalAlpha = Math.min(1, t.attackTimer / .18);
+      poly(ctx,[[-91,-132],[-110,-139],[-97,-128],[-111,-119],[-88,-123]],'#ffe69a','#a65b2f',1.5);
+    }
     ctx.restore();
   }
 
@@ -879,6 +1107,58 @@
     line(ctx,17,-141,31,-178,'#6c513d',4); ellipse(ctx,31,-181,8,8,'#bfa5ff','#3d2f57',2.5);
     // cristales luminosos
     poly(ctx,[[-29,-107],[-21,-124],[-13,-107],[-21,-91]],'#8ed7dd','#293c54',2); poly(ctx,[[21,-107],[29,-124],[37,-107],[29,-91]],'#a995e8','#293c54',2);
+    ctx.restore();
+  }
+
+  function drawFrost(t) {
+    const s = S; ctx.save(); ctx.translate(t.x, roadY()); ctx.scale(s, s);
+    poly(ctx,[[-48,0],[-39,-74],[-23,-95],[23,-95],[40,-68],[48,0]],'#5d788d','#1d3444',4);
+    poly(ctx,[[-35,-22],[-27,-79],[0,-101],[29,-77],[37,-22]],'#426b84','#1d3444',3);
+    rr(ctx,-52,-11,104,13,4,'#9ab6bf','#29414c',3);
+    poly(ctx,[[-28,-88],[-15,-124],[0,-152],[15,-124],[28,-88],[0,-100]],'#b6efff','#386d88',3);
+    poly(ctx,[[-43,-65],[-32,-91],[-21,-65],[-32,-49]],'#79d9f0','#315e7b',2);
+    poly(ctx,[[21,-65],[32,-91],[43,-65],[32,-49]],'#79d9f0','#315e7b',2);
+    for (const x of [-25,25]) { line(ctx,x,-25,x+5,-45,'#d9f8ff',2); }
+    ctx.restore();
+  }
+
+  function drawPlague(t) {
+    const s = S; ctx.save(); ctx.translate(t.x, roadY()); ctx.scale(s, s);
+    poly(ctx,[[-49,0],[-42,-87],[-25,-107],[25,-107],[43,-84],[49,0]],'#596b50','#27372d',4);
+    poly(ctx,[[-33,-30],[-28,-84],[0,-119],[28,-84],[33,-30]],'#374b3d','#1e302a',3);
+    rr(ctx,-54,-12,108,14,4,'#817c63','#29352d',3);
+    // Caldero y chimenea de vapor verdoso.
+    rr(ctx,-30,-76,60,40,10,'#34483a','#1b2b27',4);
+    ellipse(ctx,0,-77,31,10,'#a6d96a','#304b32',3);
+    ellipse(ctx,0,-78,22,6,'#d2f27c','#6a873e',1.5);
+    line(ctx,-14,-118,-18,-137,'#87966c',4); line(ctx,14,-118,19,-140,'#87966c',4);
+    ellipse(ctx,-18,-142,8,9,'#b5e879','#4f7043',2); ellipse(ctx,20,-146,7,8,'#9dce65','#4f7043',2);
+    for (const x of [-39,39]) rr(ctx,x-5,-56,10,17,3,'#8d6f4f','#2c3a31',2);
+    ctx.restore();
+  }
+
+  function drawBoss(t) {
+    const s = S; ctx.save(); ctx.translate(t.x, roadY()); ctx.scale(s, s);
+    // Guardián pétreo: estatua de sepulcro con yelmo, coraza y runas moradas.
+    poly(ctx,[[-91,0],[-82,-113],[-62,-151],[-35,-166],[0,-180],[35,-166],[62,-151],[82,-113],[91,0]],'#59535f','#211f2b',6);
+    poly(ctx,[[-66,-12],[-58,-112],[-34,-141],[0,-153],[34,-141],[58,-112],[66,-12]],'#77717c','#292633',4);
+    poly(ctx,[[-51,-117],[-42,-164],[0,-204],[42,-164],[51,-117],[23,-135],[0,-125],[-23,-135]],'#34313f','#181a27',5);
+    poly(ctx,[[-34,-149],[-20,-182],[0,-194],[20,-182],[34,-149],[0,-159]],'#8b8790','#252331',3);
+    // Cuencas luminosas y mandíbula.
+    ellipse(ctx,-18,-159,9,7,'#c28cff','#432f61',2); ellipse(ctx,18,-159,9,7,'#c28cff','#432f61',2);
+    poly(ctx,[[-24,-133],[0,-121],[24,-133],[17,-112],[0,-106],[-17,-112]],'#2d2936','#151620',3);
+    rr(ctx,-54,-92,108,16,5,'#45404f','#201f2a',3);
+    poly(ctx,[[-75,-66],[-43,-98],[-22,-75],[-32,-23],[-68,-16]],'#77717b','#262331',3);
+    poly(ctx,[[75,-66],[43,-98],[22,-75],[32,-23],[68,-16]],'#77717b','#262331',3);
+    for (const x of [-43,43]) { poly(ctx,[[x-8,-51],[x,-67],[x+8,-51],[x,-35]],'#c28cff','#563875',2); }
+    // Halo de escudo cuando activa su protección.
+    if (t.bossShield > 0) {
+      ctx.globalAlpha = .45 + Math.sin(elapsed * 12) * .12;
+      ellipse(ctx,0,-104,104,119,'#8d5bd322','#c79aff',3);
+    }
+    // Fuego de antorchas laterales.
+    poly(ctx,[[-78,-150],[-86,-174],[-74,-190],[-64,-172]],'#df985d','#693c35',2);
+    poly(ctx,[[78,-150],[86,-174],[74,-190],[64,-172]],'#df985d','#693c35',2);
     ctx.restore();
   }
 
@@ -919,11 +1199,21 @@
     else if (t.type==='sniper') drawSniper(t);
     else if (t.type==='cannon') drawCannon(t);
     else if (t.type==='magic') drawMagic(t);
+    else if (t.type==='frost') drawFrost(t);
+    else if (t.type==='plague') drawPlague(t);
+    else if (t.type==='boss') drawBoss(t);
     else drawFortress(t);
 
+    // Nube verde persistente mientras una torre está envenenada.
+    if (t.poisonTimer > 0) {
+      ctx.save(); ctx.globalAlpha = .30 + Math.sin(elapsed * 9 + t.x) * .08;
+      for (let i = 0; i < 4; i++) ellipse(ctx, t.x + Math.sin(elapsed * 2 + i) * 16 * s, y - (48 + i * 11) * s, (7 + i) * s, (5 + i * 1.5) * s, '#a5dc63', null, 0);
+      ctx.restore();
+    }
+
     // Vida, rótulo y destello de impacto.
-    const visualHeight = t.type === 'archer' ? 166 : t.height;
-    const visualWidth = t.type === 'archer' ? 114 : t.width;
+    const visualHeight = t.height;
+    const visualWidth = t.width;
     const barW=t.width*s*.88, barY=y-visualHeight*s-12*s;
     rr(ctx,t.x-barW/2,barY,barW,6*s,3*s,'#1a242c','#111a21',1*s);
     rr(ctx,t.x-barW/2,barY,barW*Math.max(0,t.hp/t.maxHp),6*s,3*s,t.hp/t.maxHp>.35?'#a5dc76':'#e68b65',null,0);
@@ -934,6 +1224,10 @@
       ctx.save();ctx.globalAlpha=Math.min(.38,t.hitFlash*2.7);ctx.fillStyle='#fff';
       ctx.fillRect(t.x-visualWidth*s*.5,y-visualHeight*s,visualWidth*s,visualHeight*s);
       ctx.restore();
+    }
+    if (t.type === 'boss' && t.bossShield > 0) {
+      ctx.textAlign = 'center'; ctx.font = `900 ${Math.max(7, 9 * s)}px system-ui`;
+      ctx.fillStyle = '#d5b4ff'; ctx.fillText('ESCUDO', t.x, barY - 7 * s); ctx.textAlign = 'left';
     }
     if(t.hp/t.maxHp<.42 && elapsed-t.destroyedAt>0){
       ctx.save();ctx.globalAlpha=.58;
@@ -964,6 +1258,15 @@
         ellipse(ctx,p.x,p.y,3.5*S,3.5*S,'#fff0c9',null,0);
       } else if(p.type==='cannon'){
         ellipse(ctx,p.x,p.y,7*S,7*S,'#34383b','#ffcc75',2*S);
+      } else if (p.type === 'frost') {
+        poly(ctx, [[p.x,p.y-8*S],[p.x+6*S,p.y],[p.x,p.y+8*S],[p.x-6*S,p.y]], '#bff4ff', '#4a98bd', 1.5*S);
+        line(ctx,p.x-10*S,p.y,p.x+10*S,p.y,'#e5fbff',1.5*S);
+      } else if (p.type === 'plague') {
+        ellipse(ctx,p.x,p.y,7*S,7*S,'#9cd45d','#344c35',1.5*S);
+        ellipse(ctx,p.x-2*S,p.y-2*S,2*S,2*S,'#e5ffad',null,0);
+      } else if (p.type === 'curse') {
+        ellipse(ctx,p.x,p.y,9*S,9*S,'#8f5bbf','#e1b9ff',1.8*S);
+        ellipse(ctx,p.x,p.y,3*S,3*S,'#fff',null,0);
       } else {
         ellipse(ctx,p.x,p.y,6*S,6*S,p.color,'#f2dcff',1.6*S);
         ellipse(ctx,p.x,p.y,2*S,2*S,'#fff',null,0);
@@ -996,10 +1299,13 @@
       ctx.fillStyle='#e3e8ef';ctx.font=`700 ${Math.max(11,14*S)}px system-ui`;ctx.fillText('Pulsa ▶ para continuar',W/2,y+boxH*.65);
     }else{
       ctx.fillStyle=outcome==='victory'?'#ffe18d':'#ffaaa0';ctx.font=`1000 ${Math.max(22,30*S)}px system-ui`;
-      ctx.fillText(outcome==='victory'?'¡NIVEL COMPLETADO!':'¡HORDA DERROTADA!',W/2,y+boxH*.42);
+      const finalCampaign = currentLevelIndex === CAMPAIGN_LEVELS.length - 1;
+      ctx.fillText(outcome==='victory'?(finalCampaign?'¡CEMENTERIO CONQUISTADO!':'¡NIVEL COMPLETADO!'):'¡HORDA DERROTADA!',W/2,y+boxH*.35);
       ctx.fillStyle='#f5f1e7';ctx.font=`700 ${Math.max(11,14*S)}px system-ui`;
-      ctx.fillText(outcome==='victory'?'La fortaleza del cementerio ha sido destruida.':'Te has quedado sin zombis y sin energía.',W/2,y+boxH*.61);
-      ctx.fillStyle='#c4cfde';ctx.font=`600 ${Math.max(10,12*S)}px system-ui`;ctx.fillText('Pulsa «Reiniciar nivel» para volver a jugar.',W/2,y+boxH*.78);
+      const detail = outcome === 'victory' ? (finalCampaign ? 'El Guardián del Sepulcro ha sido derrotado.' : `${activeLevel.name} ha caído.`) : 'Te has quedado sin zombis y sin energía.';
+      ctx.fillText(detail,W/2,y+boxH*.55);
+      ctx.fillStyle='#c4cfde';ctx.font=`600 ${Math.max(10,12*S)}px system-ui`;
+      ctx.fillText(outcome==='victory'?(finalCampaign?'Pulsa para repetir el nivel final.':'Pulsa «Siguiente nivel» para continuar.'):'Pulsa «Reintentar nivel» para volver a jugar.',W/2,y+boxH*.76);
     }
     ctx.textAlign='left';
   }
@@ -1026,6 +1332,9 @@
   }
 
   resize();
-  reset();
+  if (levelSelect) {
+    levelSelect.innerHTML = CAMPAIGN_LEVELS.map((level, index) => `<option value="${index}">${index + 1}. ${level.name}</option>`).join('');
+  }
+  startLevel(0, true);
   requestAnimationFrame(loop);
 })();
