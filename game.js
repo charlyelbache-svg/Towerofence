@@ -84,6 +84,23 @@
   loadGameImage('assets/zombies/armored/armored_reference.png', referenceImages, 'armored');
   loadGameImage('assets/zombies/giant/giant_reference.png', referenceImages, 'giant');
 
+  // ---------- TORRE ARQUERA: arte estático + animaciones + proyectil ----------
+  const ARCHER_ART = {
+    tower: 'assets/towers/archer/archer_tower.png',
+    idle: { file: 'assets/towers/archer/archer_idle.png', frames: 4, fps: 4 },
+    attack: { file: 'assets/towers/archer/archer_attack.png', frames: 6, fps: 12 },
+    arrow: 'assets/towers/archer/arrow.png'
+  };
+  const archerImages = Object.create(null);
+  loadGameImage(ARCHER_ART.tower, archerImages, 'tower');
+  loadGameImage(ARCHER_ART.idle.file, archerImages, 'idle');
+  loadGameImage(ARCHER_ART.attack.file, archerImages, 'attack');
+  loadGameImage(ARCHER_ART.arrow, archerImages, 'arrow');
+
+  function imageReady(image) {
+    return !!(image && image.complete && image.naturalWidth > 0);
+  }
+
   function drawSpriteAnimation(c, type, state, time, scale) {
     const config = SPRITE_CONFIG[type] && SPRITE_CONFIG[type][state];
     if (!config) return false;
@@ -143,7 +160,8 @@
   function makeTowers() {
     return TOWER_BLUEPRINTS.map((b, i) => ({
       ...b, x: W * b.slot, hp: b.hp, maxHp: b.hp,
-      cooldown: 0.6 + i * 0.16, hitFlash: 0, rewarded: false, destroyedAt: 0
+      cooldown: 0.6 + i * 0.16, hitFlash: 0, rewarded: false, destroyedAt: 0,
+      animTime: 0, attackTimer: 0
     }));
   }
 
@@ -275,16 +293,21 @@
   }
 
   function makeProjectile(tower, target, damage, options = {}) {
-    const muzzle = tower.type === 'cannon' ? -tower.height * S * 0.52 : -tower.height * S * 0.78;
+    const isArcherArrow = tower.type === 'archer' && (options.type || 'arrow') === 'arrow';
+    const muzzle = isArcherArrow
+      ? -108 * S
+      : tower.type === 'cannon' ? -tower.height * S * 0.52 : -tower.height * S * 0.78;
     projectiles.push({
-      x: tower.x - (tower.type === 'fortress' ? 18 : 0) * S,
+      x: tower.x - (isArcherArrow ? 15 : tower.type === 'fortress' ? 18 : 0) * S,
       y: roadY() + muzzle,
       target, damage, speed: (options.speed || 420) * S,
       color: options.color || '#ffe08a', type: options.type || 'arrow',
       radius: (options.radius || 0) * S,
       splashDamage: options.splashDamage || 0,
       chainDamage: options.chainDamage || 0,
-      slow: options.slow || 0
+      slow: options.slow || 0,
+      delay: Math.max(0, options.delay || 0),
+      angle: 0
     });
   }
 
@@ -295,7 +318,15 @@
     if (!candidates.length) return false;
     const target = candidates[0];
     if (tower.attack === 'arrow') {
-      makeProjectile(tower, target, tower.damage, { speed: 520, color: '#f8d38a', type: 'arrow' });
+      if (tower.type === 'archer') {
+        tower.animTime = 0;
+        tower.attackTimer = ARCHER_ART.attack.frames / ARCHER_ART.attack.fps;
+      }
+      makeProjectile(tower, target, tower.damage, {
+        speed: 520, color: '#f8d38a', type: 'arrow',
+        // La flecha sale cuando el fotograma de suelta del arquero ya se ha mostrado.
+        delay: 4.5 / ARCHER_ART.attack.fps
+      });
     } else if (tower.attack === 'sniper') {
       makeProjectile(tower, target, tower.damage, { speed: 680, color: '#ff876f', type: 'sniper' });
     } else if (tower.attack === 'cannon') {
@@ -384,6 +415,10 @@
       if (tower.hp <= 0) return;
       tower.cooldown -= dt;
       tower.hitFlash = Math.max(0, tower.hitFlash - dt);
+      if (tower.type === 'archer') {
+        tower.animTime += dt;
+        tower.attackTimer = Math.max(0, tower.attackTimer - dt);
+      }
       if (tower.cooldown <= 0) {
         if (towerShoot(tower)) tower.cooldown = tower.rate;
         else tower.cooldown = 0.14;
@@ -394,10 +429,15 @@
   function updateProjectiles(dt) {
     projectiles = projectiles.filter(p => {
       if (!p.target || p.target.hp <= 0 || !units.includes(p.target)) return false;
+      if (p.delay > 0) {
+        p.delay = Math.max(0, p.delay - dt);
+        if (p.delay > 0) return true;
+      }
       const tx = p.target.x;
       const ty = roadY() - (p.target.height || 100) * S * 0.55;
       const dx = tx - p.x, dy = ty - p.y;
       const dist = Math.hypot(dx, dy) || 1;
+      if (p.type === 'arrow') p.angle = Math.atan2(dy, dx) - Math.PI;
       const step = p.speed * dt;
       if (dist <= step + 5 * S) { impactProjectile(p); return false; }
       p.x += dx / dist * step;
@@ -747,21 +787,53 @@
   }
 
   // ---------- TORRES Y FORTALEZA ----------
-  function drawArcher(t) {
+  function drawArcherFallback(t) {
     const s=S; ctx.save(); ctx.translate(t.x,roadY()); ctx.scale(s,s);
-    // postes y plataforma
+    // Respaldo vectorial mientras se descargan los PNG.
     line(ctx,-30,-3,-27,-90,'#503c31',11); line(ctx,28,-3,27,-90,'#503c31',11);
     line(ctx,-29,-35,28,-35,'#9b6a43',8); line(ctx,-27,-70,27,-70,'#765037',5);
     rr(ctx,-48,-98,96,13,4,'#a57549','#342d2c',4);
     poly(ctx,[[-51,-99],[-38,-124],[38,-124],[52,-99]],'#4a3b39','#202932',4);
     poly(ctx,[[-40,-122],[0,-151],[41,-122]],'#704738','#202932',4);
-    // arquero pequeño
     ellipse(ctx,4,-105,10,10,'#d2a36e','#273039',2.5);
     rr(ctx,-7,-96,22,23,6,'#526d4b','#1e2a2c',2.5);
     line(ctx,12,-92,26,-81,'#c6aa70',3); line(ctx,26,-81,30,-96,'#d8c89f',2);
     line(ctx,-8,-91,-18,-82,'#273039',4);
-    // bandera
     line(ctx,36,-125,36,-160,'#302f35',3); poly(ctx,[[38,-157],[65,-151],[38,-142]],'#9b4145','#34242c',2);
+    ctx.restore();
+  }
+
+  function drawArcher(t) {
+    const towerImage = archerImages.tower;
+    const idleImage = archerImages.idle;
+    const attackImage = archerImages.attack;
+    if (!imageReady(towerImage) || !imageReady(idleImage)) {
+      drawArcherFallback(t);
+      return;
+    }
+
+    const s = S, y = roadY();
+    ctx.save();
+    ctx.translate(t.x, y);
+    ctx.scale(s, s);
+
+    // La torre queda anclada al camino; su arte cuadrado se escala a una huella de 166 unidades.
+    ctx.drawImage(towerImage, -83, -166, 166, 166);
+
+    // El arquero se coloca sobre la plataforma, centrado y con la línea de apoyo fija.
+    // Cada celda mide 512x512; las hojas idle/attack comparten una línea de pies cercana a Y=480.
+    const isAttacking = t.attackTimer > 0 && imageReady(attackImage);
+    const sheet = isAttacking ? attackImage : idleImage;
+    const config = isAttacking ? ARCHER_ART.attack : ARCHER_ART.idle;
+    const time = isAttacking ? t.animTime : elapsed + t.slot * 3;
+    const rawFrame = Math.floor(Math.max(0, time) * config.fps);
+    const frame = isAttacking
+      ? Math.min(config.frames - 1, rawFrame)
+      : rawFrame % config.frames;
+
+    const cellSize = 70;
+    const spriteY = -151;
+    ctx.drawImage(sheet, frame * 512, 0, 512, 512, -cellSize / 2, spriteY, cellSize, cellSize);
     ctx.restore();
   }
 
@@ -850,24 +922,43 @@
     else drawFortress(t);
 
     // Vida, rótulo y destello de impacto.
-    const barW=t.width*s*.88, barY=y-t.height*s-12*s;
+    const visualHeight = t.type === 'archer' ? 166 : t.height;
+    const visualWidth = t.type === 'archer' ? 114 : t.width;
+    const barW=t.width*s*.88, barY=y-visualHeight*s-12*s;
     rr(ctx,t.x-barW/2,barY,barW,6*s,3*s,'#1a242c','#111a21',1*s);
     rr(ctx,t.x-barW/2,barY,barW*Math.max(0,t.hp/t.maxHp),6*s,3*s,t.hp/t.maxHp>.35?'#a5dc76':'#e68b65',null,0);
     ctx.textAlign='center'; ctx.font=`900 ${Math.max(7,9*s)}px system-ui`;
     ctx.lineWidth=3*s; ctx.strokeStyle='#18222a'; ctx.strokeText(t.short,t.x,y+16*s);
     ctx.fillStyle='#f1e6ca'; ctx.fillText(t.short,t.x,y+16*s); ctx.textAlign='left';
-    if(t.hitFlash>0){ctx.save();ctx.globalAlpha=Math.min(.38,t.hitFlash*2.7);ctx.fillStyle='#fff';ctx.fillRect(t.x-t.width*s*.43,y-t.height*s,t.width*s*.86,t.height*s);ctx.restore();}
+    if(t.hitFlash>0){
+      ctx.save();ctx.globalAlpha=Math.min(.38,t.hitFlash*2.7);ctx.fillStyle='#fff';
+      ctx.fillRect(t.x-visualWidth*s*.5,y-visualHeight*s,visualWidth*s,visualHeight*s);
+      ctx.restore();
+    }
     if(t.hp/t.maxHp<.42 && elapsed-t.destroyedAt>0){
-      ctx.save();ctx.globalAlpha=.58;line(ctx,t.x-8*s,y-t.height*s*.55,t.x+3*s,y-t.height*s*.42,'#25262a',2*s);line(ctx,t.x+3*s,y-t.height*s*.42,t.x-5*s,y-t.height*s*.27,'#25262a',2*s);ctx.restore();
+      ctx.save();ctx.globalAlpha=.58;
+      line(ctx,t.x-8*s,y-visualHeight*s*.55,t.x+3*s,y-visualHeight*s*.42,'#25262a',2*s);
+      line(ctx,t.x+3*s,y-visualHeight*s*.42,t.x-5*s,y-visualHeight*s*.27,'#25262a',2*s);
+      ctx.restore();
     }
   }
 
   function drawProjectiles() {
     projectiles.forEach(p=>{
+      if (p.delay > 0) return;
       ctx.save(); ctx.shadowBlur=9*S; ctx.shadowColor=p.color;
       if(p.type==='arrow'){
-        line(ctx,p.x+11*S,p.y-4*S,p.x-8*S,p.y+4*S,p.color,2.5*S);
-        poly(ctx,[[p.x-8*S,p.y+4*S],[p.x-2*S,p.y-5*S],[p.x+1*S,p.y+1*S]],'#f3e0b3',null,0);
+        const arrowImage = archerImages.arrow;
+        if (imageReady(arrowImage)) {
+          ctx.save();
+          ctx.translate(p.x, p.y);
+          ctx.rotate(p.angle || 0);
+          ctx.drawImage(arrowImage, -22*S, -5.2*S, 44*S, 10.4*S);
+          ctx.restore();
+        } else {
+          line(ctx,p.x+11*S,p.y-4*S,p.x-8*S,p.y+4*S,p.color,2.5*S);
+          poly(ctx,[[p.x-8*S,p.y+4*S],[p.x-2*S,p.y-5*S],[p.x+1*S,p.y+1*S]],'#f3e0b3',null,0);
+        }
       } else if(p.type==='sniper'){
         line(ctx,p.x+12*S,p.y,p.x-15*S,p.y,p.color,3.5*S);
         ellipse(ctx,p.x,p.y,3.5*S,3.5*S,'#fff0c9',null,0);
