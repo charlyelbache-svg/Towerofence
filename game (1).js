@@ -1,0 +1,1031 @@
+(() => {
+  'use strict';
+
+  const canvas = document.getElementById('battlefield');
+  if (!canvas) throw new Error('No se encontró el campo de batalla');
+  const ctx = canvas.getContext('2d', { alpha: false });
+  const $ = (id) => document.getElementById(id);
+  const energyEl = $('energy');
+  const towersEl = $('towersLeft');
+  const hordeEl = $('hordeCount');
+  const statusEl = $('statusText');
+  const messageEl = $('message');
+  const pauseBtn = $('pauseBtn');
+  const restartBtn = $('restartBtn');
+  const cards = [...document.querySelectorAll('.unit-card')];
+
+  const UNIT_TYPES = {
+    walker:  { name: 'Caminante', cost: 25, hp: 180, speed: 47, damage: 27, rate: 1.00, reach: 38, height: 112, width: 66, color: '#8bbd61' },
+    runner:  { name: 'Corredor', cost: 45, hp: 118, speed: 86, damage: 18, rate: 0.58, reach: 34, height: 106, width: 58, color: '#a8c66b' },
+    armored: { name: 'Blindado', cost: 70, hp: 390, speed: 31, damage: 49, rate: 1.34, reach: 44, height: 130, width: 82, color: '#8b9b8b' },
+    giant:   { name: 'Gigante', cost: 150, hp: 900, speed: 22, damage: 108, rate: 1.55, reach: 55, height: 168, width: 108, color: '#83a65e' }
+  };
+
+  const TOWER_BLUEPRINTS = [
+    { name: 'Torre arquera', short: 'ARQUERO', type: 'archer', hp: 165, range: 285, damage: 15, rate: 1.75, reward: 55, width: 94, height: 130, color: '#9c704a', attack: 'arrow', slot: 0.205 },
+    { name: 'Torre francotiradora', short: 'FRANCOTIRADOR', type: 'sniper', hp: 225, range: 420, damage: 31, rate: 2.35, reward: 70, width: 100, height: 164, color: '#75818e', attack: 'sniper', slot: 0.385 },
+    { name: 'Cañón', short: 'CAÑÓN', type: 'cannon', hp: 270, range: 350, damage: 29, rate: 2.75, reward: 90, width: 112, height: 104, color: '#647181', attack: 'cannon', slot: 0.565 },
+    { name: 'Torre mágica', short: 'MAGA', type: 'magic', hp: 300, range: 345, damage: 23, rate: 1.65, reward: 120, width: 106, height: 174, color: '#9877bd', attack: 'magic', slot: 0.745 },
+    { name: 'Fortaleza', short: 'FORTALEZA', type: 'fortress', hp: 590, range: 365, damage: 18, rate: 1.10, reward: 0, width: 182, height: 194, color: '#8e765f', attack: 'volley', slot: 0.905 }
+  ];
+
+  const MAX_UNITS = 32;
+  const CHEAPEST_UNIT = 25;
+  let W = 900, H = 300, dpr = 1, S = 0.65;
+  let energy = 100, units = [], towers = [], projectiles = [], particles = [], floatingTexts = [];
+  let elapsed = 0, lastFrame = 0, paused = false, ended = false, outcome = '';
+  let spawnCooldown = Object.create(null), messageTimer = 0, finishTimer = 0, shake = 0;
+  let backgroundSeed = 0;
+
+  // ---------- RECURSOS PNG: spritesheets y retratos ----------
+  // Los sprites se guardan en assets/ junto a game.js. Los zombis no usan
+  // animaciones idle ni hurt: avanzan con walk/run, atacan y tienen death.
+  const SPRITE_CONFIG = {
+    walker: {
+      walk:   { file: 'assets/zombies/walker/walker_walk.png',   frames: 10, fps: 12, loop: true },
+      attack: { file: 'assets/zombies/walker/walker_attack.png', frames: 8,  fps: 12, loop: false },
+      death:  { file: 'assets/zombies/walker/walker_death.png',  frames: 8,  fps: 12, loop: false }
+    },
+    runner: {
+      run:    { file: 'assets/zombies/runner/runner_run.png',    frames: 6,  fps: 12, loop: true },
+      attack: { file: 'assets/zombies/runner/runner_attack.png', frames: 8,  fps: 12, loop: false },
+      death:  { file: 'assets/zombies/runner/runner_death.png',  frames: 8,  fps: 12, loop: false }
+    },
+    armored: {
+      walk:   { file: 'assets/zombies/armored/armored_walk.png',   frames: 10, fps: 12, loop: true },
+      attack: { file: 'assets/zombies/armored/armored_attack.png', frames: 8,  fps: 12, loop: false },
+      death:  { file: 'assets/zombies/armored/armored_death.png',  frames: 8,  fps: 12, loop: false }
+    },
+    giant: {
+      walk:   { file: 'assets/zombies/giant/giant_walk.png',   frames: 10, fps: 12, loop: true },
+      attack: { file: 'assets/zombies/giant/giant_attack.png', frames: 8,  fps: 12, loop: false },
+      death:  { file: 'assets/zombies/giant/giant_death.png',  frames: 8,  fps: 12, loop: false }
+    }
+  };
+  const spriteImages = Object.create(null);
+  const referenceImages = Object.create(null);
+
+  function loadGameImage(path, target, key) {
+    const image = new Image();
+    image.onload = () => { if (typeof drawPortraits === 'function') drawPortraits(); };
+    image.onerror = () => console.warn(`[ZOMBIE RUSH] No se pudo cargar: ${path}`);
+    image.src = path;
+    target[key] = image;
+  }
+
+  Object.entries(SPRITE_CONFIG).forEach(([unitType, animations]) => {
+    Object.entries(animations).forEach(([state, config]) => {
+      const key = `${unitType}:${state}`;
+      loadGameImage(config.file, spriteImages, key);
+    });
+  });
+  loadGameImage('assets/zombies/walker/walker_reference.png', referenceImages, 'walker');
+  loadGameImage('assets/zombies/runner/runner_reference.png', referenceImages, 'runner');
+  loadGameImage('assets/zombies/armored/armored_reference.png', referenceImages, 'armored');
+  loadGameImage('assets/zombies/giant/giant_reference.png', referenceImages, 'giant');
+
+  // ---------- TORRE ARQUERA: arte estático + animaciones + proyectil ----------
+  const ARCHER_ART = {
+    tower: 'assets/towers/archer/archer_tower.png',
+    idle: { file: 'assets/towers/archer/archer_idle.png', frames: 4, fps: 4 },
+    attack: { file: 'assets/towers/archer/archer_attack.png', frames: 6, fps: 12 },
+    arrow: 'assets/towers/archer/arrow.png'
+  };
+  const archerImages = Object.create(null);
+  loadGameImage(ARCHER_ART.tower, archerImages, 'tower');
+  loadGameImage(ARCHER_ART.idle.file, archerImages, 'idle');
+  loadGameImage(ARCHER_ART.attack.file, archerImages, 'attack');
+  loadGameImage(ARCHER_ART.arrow, archerImages, 'arrow');
+
+  function imageReady(image) {
+    return !!(image && image.complete && image.naturalWidth > 0);
+  }
+
+  function drawSpriteAnimation(c, type, state, time, scale) {
+    const config = SPRITE_CONFIG[type] && SPRITE_CONFIG[type][state];
+    if (!config) return false;
+    const image = spriteImages[`${type}:${state}`];
+    if (!image || !image.complete || !image.naturalWidth) return false;
+
+    const rawFrame = Math.floor(Math.max(0, time || 0) * config.fps);
+    const frame = config.loop ? rawFrame % config.frames : Math.min(config.frames - 1, rawFrame);
+    const cell = 512;
+
+    c.save();
+    c.scale(scale, scale);
+    // El arte ocupa el centro de una celda 512x512; se dibuja a escala de unidad
+    // manteniendo el apoyo de los pies cerca de la línea del suelo.
+    c.drawImage(image, frame * cell, 0, cell, cell, -67, -134, 134, 134);
+    c.restore();
+    return true;
+  }
+
+  const roadY = () => H * 0.755;
+  const sc = () => S;
+  const rand = (n) => {
+    const x = Math.sin(n * 127.1 + 311.7) * 43758.5453;
+    return x - Math.floor(x);
+  };
+
+  function resize() {
+    const rect = canvas.getBoundingClientRect();
+    const oldW = W || rect.width || 900;
+    W = Math.max(320, rect.width || 900);
+    H = Math.max(130, rect.height || 280);
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    S = Math.max(0.48, Math.min(W / 1180, H / 420));
+    canvas.width = Math.round(W * dpr);
+    canvas.height = Math.round(H * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const ratio = W / oldW;
+    units.forEach(u => { u.x *= ratio; });
+    projectiles.forEach(p => { p.x *= ratio; });
+    particles.forEach(p => { p.x *= ratio; });
+    floatingTexts.forEach(t => { t.x *= ratio; });
+    towers.forEach(t => { t.x = W * t.slot; });
+    backgroundSeed = Math.floor(W / 2);
+    drawPortraits();
+  }
+
+  if ('ResizeObserver' in window) new ResizeObserver(resize).observe(canvas);
+  else window.addEventListener('resize', resize);
+
+  function showMessage(text, duration = 1900) {
+    messageEl.textContent = text;
+    messageEl.classList.add('show');
+    window.clearTimeout(messageTimer);
+    messageTimer = window.setTimeout(() => messageEl.classList.remove('show'), duration);
+  }
+
+  function makeTowers() {
+    return TOWER_BLUEPRINTS.map((b, i) => ({
+      ...b, x: W * b.slot, hp: b.hp, maxHp: b.hp,
+      cooldown: 0.6 + i * 0.16, hitFlash: 0, rewarded: false, destroyedAt: 0,
+      animTime: 0, attackTimer: 0
+    }));
+  }
+
+  function reset() {
+    window.clearTimeout(finishTimer);
+    energy = 100;
+    units = [];
+    towers = makeTowers();
+    projectiles = [];
+    particles = [];
+    floatingTexts = [];
+    elapsed = 0;
+    paused = false;
+    ended = false;
+    outcome = '';
+    shake = 0;
+    spawnCooldown = Object.create(null);
+    pauseBtn.textContent = 'Ⅱ';
+    pauseBtn.setAttribute('aria-label', 'Pausar partida');
+    statusEl.textContent = 'Despliega tu horda';
+    $('tipText').textContent = 'Consejo: combina unidades para abrirte paso.';
+    messageEl.classList.remove('show');
+    showMessage('EL CEMENTERIO MALDITO · ¡Derriba las defensas!', 3000);
+    syncUI();
+  }
+
+  function liveTowers() { return towers.filter(t => t.hp > 0); }
+
+  function syncUI() {
+    energyEl.textContent = Math.floor(energy);
+    towersEl.textContent = liveTowers().length;
+    hordeEl.textContent = units.length;
+    cards.forEach(card => {
+      const spec = UNIT_TYPES[card.dataset.unit];
+      card.disabled = ended || paused || energy < spec.cost || units.length >= MAX_UNITS;
+    });
+    if (!ended && !paused) {
+      const count = liveTowers().length;
+      statusEl.textContent = count ? `Quedan ${count} defensas enemigas` : '¡LA FORTALEZA ESTÁ CAYENDO!';
+    }
+  }
+
+  function spawn(type) {
+    const spec = UNIT_TYPES[type];
+    if (!spec || ended || paused) return;
+    if (units.length >= MAX_UNITS) { showMessage('¡La horda está completa!'); return; }
+    if (energy < spec.cost) { showMessage('No tienes energía suficiente'); return; }
+    if (elapsed - (spawnCooldown[type] ?? -10) < 0.34) return;
+    energy -= spec.cost;
+    spawnCooldown[type] = elapsed;
+    const offset = units.length % 4;
+    units.push({
+      ...spec, type, x: 36 * S - offset * 9 * S, y: roadY(),
+      maxHp: spec.hp, attackCooldown: 0.25 + Math.random() * 0.25,
+      slowTimer: 0, flash: 0, phase: Math.random() * Math.PI * 2,
+      animTime: Math.random() * 0.2, attackTimer: 0, isMoving: true, dead: false,
+      id: `${elapsed.toFixed(3)}-${Math.random().toString(36).slice(2, 8)}`
+    });
+    addFloatText(54 * S, roadY() - 96 * S, `−${spec.cost} ✦`, '#ffe08a');
+    showMessage(`${spec.name.toUpperCase()} · ¡A LA BATALLA!`, 1200);
+    syncUI();
+  }
+
+  cards.forEach(card => card.addEventListener('click', () => spawn(card.dataset.unit)));
+  pauseBtn.addEventListener('click', () => {
+    if (ended) return;
+    paused = !paused;
+    pauseBtn.textContent = paused ? '▶' : 'Ⅱ';
+    pauseBtn.setAttribute('aria-label', paused ? 'Continuar partida' : 'Pausar partida');
+    statusEl.textContent = paused ? 'PARTIDA EN PAUSA' : '¡La batalla continúa!';
+    showMessage(paused ? 'PAUSA' : '¡A POR ELLOS!', 1200);
+    syncUI();
+  });
+  restartBtn.addEventListener('click', reset);
+
+  function addFloatText(x, y, text, color = '#fff') {
+    floatingTexts.push({ x, y, text, color, life: 1.0, maxLife: 1.0 });
+  }
+
+  function burst(x, y, color = '#ffd36b', count = 8, strength = 1) {
+    for (let i = 0; i < count; i++) {
+      const a = rand(i + elapsed * 19 + x) * Math.PI * 2;
+      const speed = (28 + rand(i + x * 0.17) * 82) * S * strength;
+      particles.push({ x, y, vx: Math.cos(a) * speed, vy: Math.sin(a) * speed - 15 * S, life: 0.35 + rand(i + y) * 0.42, maxLife: 0.77, size: (2.5 + rand(i + 80) * 4.5) * S, color });
+    }
+  }
+
+  function getNextTower(unit) {
+    let next = null;
+    for (const tower of towers) {
+      if (tower.hp > 0 && tower.x >= unit.x && (!next || tower.x < next.x)) next = tower;
+    }
+    return next;
+  }
+
+  function applyDamageToUnit(unit, damage, color = '#ff8b78') {
+    if (!unit || unit.hp <= 0 || unit.dead) return;
+    unit.hp -= damage;
+    unit.flash = 0.16;
+    if (unit.hp <= 0) {
+      unit.hp = 0;
+      unit.dead = true;
+      unit.animTime = 0;
+      unit.attackTimer = 0;
+      burst(unit.x, roadY() - unit.height * S * 0.35, '#a9c77b', 8, 0.7);
+      addFloatText(unit.x, roadY() - unit.height * S - 18 * S, '¡KO!', color);
+    }
+  }
+
+  function damageTower(tower, damage, sourceX) {
+    if (tower.hp <= 0) return;
+    tower.hp = Math.max(0, tower.hp - damage);
+    tower.hitFlash = 0.14;
+    if (tower.hp <= 0 && !tower.rewarded) {
+      tower.rewarded = true;
+      tower.destroyedAt = elapsed;
+      energy += tower.reward;
+      burst(tower.x, roadY() - 20 * S, '#ffbf65', 22, 1.55);
+      addFloatText(tower.x, roadY() - tower.height * S - 18 * S, tower.reward ? `+${tower.reward} ✦` : '¡DESTRUIDA!', '#ffe27d');
+      shake = 0.42;
+      showMessage(tower.reward ? `${tower.name.toUpperCase()} DESTRUIDA · +${tower.reward} ENERGÍA` : '¡FORTALEZA DESTRUIDA! ¡VICTORIA!', 2600);
+      if (tower.type === 'fortress') {
+        finishTimer = window.setTimeout(() => finishGame('victory'), 850);
+      }
+      syncUI();
+    } else {
+      burst((tower.x + sourceX) / 2, roadY() - 20 * S, '#e8d4a5', 3, 0.4);
+    }
+  }
+
+  function makeProjectile(tower, target, damage, options = {}) {
+    const isArcherArrow = tower.type === 'archer' && (options.type || 'arrow') === 'arrow';
+    const muzzle = isArcherArrow
+      ? -108 * S
+      : tower.type === 'cannon' ? -tower.height * S * 0.52 : -tower.height * S * 0.78;
+    projectiles.push({
+      x: tower.x - (isArcherArrow ? 15 : tower.type === 'fortress' ? 18 : 0) * S,
+      y: roadY() + muzzle,
+      target, damage, speed: (options.speed || 420) * S,
+      color: options.color || '#ffe08a', type: options.type || 'arrow',
+      radius: (options.radius || 0) * S,
+      splashDamage: options.splashDamage || 0,
+      chainDamage: options.chainDamage || 0,
+      slow: options.slow || 0,
+      delay: Math.max(0, options.delay || 0),
+      angle: 0
+    });
+  }
+
+  function towerShoot(tower) {
+    const candidates = units
+      .filter(u => u.hp > 0 && u.x < tower.x && tower.x - u.x <= tower.range * S)
+      .sort((a, b) => b.x - a.x);
+    if (!candidates.length) return false;
+    const target = candidates[0];
+    if (tower.attack === 'arrow') {
+      if (tower.type === 'archer') {
+        tower.animTime = 0;
+        tower.attackTimer = ARCHER_ART.attack.frames / ARCHER_ART.attack.fps;
+      }
+      makeProjectile(tower, target, tower.damage, {
+        speed: 520, color: '#f8d38a', type: 'arrow',
+        // La flecha sale cuando el fotograma de suelta del arquero ya se ha mostrado.
+        delay: 4.5 / ARCHER_ART.attack.fps
+      });
+    } else if (tower.attack === 'sniper') {
+      makeProjectile(tower, target, tower.damage, { speed: 680, color: '#ff876f', type: 'sniper' });
+    } else if (tower.attack === 'cannon') {
+      makeProjectile(tower, target, tower.damage, { speed: 310, color: '#ffb15f', type: 'cannon', radius: 105, splashDamage: Math.round(tower.damage * 0.62) });
+    } else if (tower.attack === 'magic') {
+      makeProjectile(tower, target, tower.damage, { speed: 390, color: '#c4a1ff', type: 'magic', chainDamage: 13, slow: 1.35 });
+    } else {
+      candidates.slice(0, 2).forEach((u, i) => makeProjectile(tower, u, tower.damage, { speed: 500, color: '#ffbc78', type: i ? 'bolt2' : 'bolt' }));
+    }
+    return true;
+  }
+
+  function impactProjectile(p) {
+    const target = p.target;
+    if (!target || target.hp <= 0 || !units.includes(target)) return;
+    applyDamageToUnit(target, p.damage);
+    if (p.slow) target.slowTimer = Math.max(target.slowTimer, p.slow);
+    if (p.chainDamage) {
+      const second = units.filter(u => u !== target && u.hp > 0 && Math.abs(u.x - target.x) < 112 * S)
+        .sort((a, b) => Math.abs(a.x - target.x) - Math.abs(b.x - target.x))[0];
+      if (second) applyDamageToUnit(second, p.chainDamage, '#d5b2ff');
+    }
+    if (p.splashDamage) {
+      units.forEach(u => { if (u !== target && u.hp > 0 && Math.abs(u.x - target.x) <= p.radius) applyDamageToUnit(u, p.splashDamage, '#ffbd70'); });
+      burst(target.x, roadY() - 18 * S, '#ffb15f', 15, 1.25);
+    } else {
+      burst(target.x, roadY() - 35 * S, p.type === 'magic' ? '#d1a8ff' : '#ffe09a', 5, 0.65);
+    }
+  }
+
+  function updateUnits(dt) {
+    const s = S;
+    units.forEach(unit => {
+      if (unit.dead) {
+        unit.animTime = (unit.animTime || 0) + dt;
+        return;
+      }
+
+      unit.animTime = (unit.animTime || 0) + dt;
+      unit.attackCooldown -= dt;
+      unit.flash = Math.max(0, unit.flash - dt);
+      unit.slowTimer = Math.max(0, unit.slowTimer - dt);
+      unit.attackTimer = Math.max(0, (unit.attackTimer || 0) - dt);
+      unit.isMoving = false;
+
+      const targetTower = getNextTower(unit);
+      if (targetTower) {
+        const stopAt = targetTower.x - targetTower.width * s * 0.43 - unit.width * s * 0.30;
+        if (unit.x >= stopAt) {
+          if (unit.attackCooldown <= 0) {
+            damageTower(targetTower, unit.damage, unit.x);
+            unit.attackCooldown = unit.rate;
+            const attackConfig = SPRITE_CONFIG[unit.type] && SPRITE_CONFIG[unit.type].attack;
+            const attackDuration = attackConfig ? attackConfig.frames / attackConfig.fps : 8 / 12;
+            // Si el siguiente golpe llega antes de terminar la animación, no la reinicia:
+            // así el Corredor también puede completar su secuencia visual sin cambiar su daño.
+            if (unit.attackTimer <= 0) {
+              unit.animTime = 0;
+              unit.attackTimer = attackDuration;
+            }
+          }
+        } else {
+          const slow = unit.slowTimer > 0 ? 0.52 : 1;
+          unit.x = Math.min(stopAt, unit.x + unit.speed * s * slow * dt);
+          unit.isMoving = true;
+        }
+      } else {
+        // La fortaleza es la última defensa; al caer, la partida termina.
+        unit.x = Math.min(W + 30 * s, unit.x + unit.speed * s * dt);
+        unit.isMoving = true;
+      }
+      unit.y = roadY() + Math.sin(elapsed * 5.2 + unit.phase) * 1.5 * s;
+    });
+
+    // Las unidades derrotadas permanecen hasta completar su propia animación de muerte.
+    units = units.filter(u => {
+      if (!u.dead) return true;
+      const deathConfig = SPRITE_CONFIG[u.type] && SPRITE_CONFIG[u.type].death;
+      const deathDuration = deathConfig ? deathConfig.frames / deathConfig.fps : 8 / 12;
+      return (u.animTime || 0) < deathDuration;
+    });
+  }
+
+  function updateTowers(dt) {
+    towers.forEach(tower => {
+      if (tower.hp <= 0) return;
+      tower.cooldown -= dt;
+      tower.hitFlash = Math.max(0, tower.hitFlash - dt);
+      if (tower.type === 'archer') {
+        tower.animTime += dt;
+        tower.attackTimer = Math.max(0, tower.attackTimer - dt);
+      }
+      if (tower.cooldown <= 0) {
+        if (towerShoot(tower)) tower.cooldown = tower.rate;
+        else tower.cooldown = 0.14;
+      }
+    });
+  }
+
+  function updateProjectiles(dt) {
+    projectiles = projectiles.filter(p => {
+      if (!p.target || p.target.hp <= 0 || !units.includes(p.target)) return false;
+      if (p.delay > 0) {
+        p.delay = Math.max(0, p.delay - dt);
+        if (p.delay > 0) return true;
+      }
+      const tx = p.target.x;
+      const ty = roadY() - (p.target.height || 100) * S * 0.55;
+      const dx = tx - p.x, dy = ty - p.y;
+      const dist = Math.hypot(dx, dy) || 1;
+      if (p.type === 'arrow') p.angle = Math.atan2(dy, dx) - Math.PI;
+      const step = p.speed * dt;
+      if (dist <= step + 5 * S) { impactProjectile(p); return false; }
+      p.x += dx / dist * step;
+      p.y += dy / dist * step;
+      return true;
+    });
+  }
+
+  function finishGame(result) {
+    if (ended) return;
+    ended = true;
+    outcome = result;
+    if (result === 'victory') {
+      statusEl.textContent = '¡VICTORIA!';
+      $('tipText').textContent = '¡El Cementerio Maldito ha caído!';
+      showMessage('¡LA FORTALEZA HA CAÍDO! · NIVEL COMPLETADO', 6000);
+    } else {
+      statusEl.textContent = 'HORDA ELIMINADA';
+      $('tipText').textContent = 'La horda ha sido derrotada. Vuelve a intentarlo.';
+      showMessage('TE HAS QUEDADO SIN ZOMBIS Y SIN ENERGÍA', 6000);
+    }
+    syncUI();
+  }
+
+  function checkDefeat() {
+    if (!ended && units.length === 0 && energy < CHEAPEST_UNIT && towers.some(t => t.hp > 0)) finishGame('defeat');
+  }
+
+  function update(dt) {
+    if (paused || ended) return;
+    elapsed += dt;
+    updateUnits(dt);
+    updateTowers(dt);
+    updateProjectiles(dt);
+    particles.forEach(p => {
+      p.life -= dt;
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.vy += 150 * S * dt;
+    });
+    particles = particles.filter(p => p.life > 0);
+    floatingTexts.forEach(t => { t.life -= dt; t.y -= 25 * S * dt; });
+    floatingTexts = floatingTexts.filter(t => t.life > 0);
+    shake = Math.max(0, shake - dt);
+    checkDefeat();
+    syncUI();
+  }
+
+  // ---------- DIBUJO VECTORIAL DEL ESCENARIO ----------
+  function rr(c, x, y, w, h, r, fill, stroke = null, line = 2) {
+    c.beginPath();
+    c.roundRect(x, y, w, h, r);
+    if (fill) { c.fillStyle = fill; c.fill(); }
+    if (stroke) { c.lineWidth = line; c.strokeStyle = stroke; c.stroke(); }
+  }
+
+  function poly(c, points, fill, stroke = '#17202b', line = 4) {
+    c.beginPath();
+    c.moveTo(points[0][0], points[0][1]);
+    for (let i = 1; i < points.length; i++) c.lineTo(points[i][0], points[i][1]);
+    c.closePath();
+    c.fillStyle = fill; c.fill();
+    if (stroke) { c.lineWidth = line; c.strokeStyle = stroke; c.lineJoin = 'round'; c.stroke(); }
+  }
+
+  function line(c, x1, y1, x2, y2, color, width = 4) {
+    c.beginPath(); c.moveTo(x1, y1); c.lineTo(x2, y2);
+    c.strokeStyle = color; c.lineWidth = width; c.lineCap = 'round'; c.lineJoin = 'round'; c.stroke();
+  }
+
+  function ellipse(c, x, y, rx, ry, fill, stroke = '#18202a', lineWidth = 3) {
+    c.beginPath(); c.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
+    c.fillStyle = fill; c.fill();
+    if (stroke) { c.lineWidth = lineWidth; c.strokeStyle = stroke; c.stroke(); }
+  }
+
+  function drawBackground() {
+    const s = S, y = roadY();
+    const sky = ctx.createLinearGradient(0, 0, 0, H);
+    sky.addColorStop(0, '#202b4b');
+    sky.addColorStop(0.48, '#4a5874');
+    sky.addColorStop(1, '#273b42');
+    ctx.fillStyle = sky; ctx.fillRect(0, 0, W, H);
+
+    // Resplandor lunar y luna.
+    const moonX = W * 0.77, moonY = H * 0.20, moonR = Math.max(18, 38 * s);
+    const glow = ctx.createRadialGradient(moonX, moonY, 2, moonX, moonY, moonR * 3.3);
+    glow.addColorStop(0, '#e5e8d8aa'); glow.addColorStop(1, '#cbd8e000');
+    ctx.fillStyle = glow; ctx.beginPath(); ctx.arc(moonX, moonY, moonR * 3.3, 0, Math.PI * 2); ctx.fill();
+    ellipse(ctx, moonX, moonY, moonR, moonR, '#e5e3c6', '#77809a', 2 * s);
+    ellipse(ctx, moonX + moonR * .34, moonY - moonR * .2, moonR * .76, moonR * .86, '#6c7891', null, 0);
+    ctx.globalAlpha = .45;
+    for (let i = 0; i < 9; i++) {
+      const x = (i * 173 + 49) % W, yy = 16 * s + rand(i + backgroundSeed) * H * .36;
+      const r = (1.2 + rand(i + 30) * 1.5) * s;
+      ellipse(ctx, x, yy, r, r, '#f4e9c8', null, 0);
+    }
+    ctx.globalAlpha = 1;
+
+    // Nubes finas.
+    for (let i = 0; i < 4; i++) {
+      const x = ((i * 281 + 90) % (W + 180)) - 60;
+      const cy = H * (.14 + (i % 2) * .10);
+      ctx.fillStyle = '#71809a55';
+      ellipse(ctx, x, cy, 58 * s, 12 * s, '#65748f50', null, 0);
+      ellipse(ctx, x + 30 * s, cy - 5 * s, 38 * s, 15 * s, '#65748f55', null, 0);
+    }
+
+    // Colinas lejanas.
+    poly(ctx, [[0,H*.48],[W*.13,H*.32],[W*.25,H*.43],[W*.39,H*.29],[W*.54,H*.43],[W*.69,H*.31],[W*.83,H*.44],[W,H*.34],[W,H*.70],[0,H*.70]], '#303c51', null, 0);
+    poly(ctx, [[0,H*.57],[W*.18,H*.43],[W*.32,H*.52],[W*.49,H*.40],[W*.66,H*.54],[W*.83,H*.42],[W,H*.53],[W,H*.75],[0,H*.75]], '#263744', null, 0);
+
+    drawDistantChurch(W * .12, H * .57, s * .76);
+    drawTreeSilhouette(W * .02, H * .64, s * 1.15);
+    drawTreeSilhouette(W * .88, H * .63, s * 1.2);
+    drawTreeSilhouette(W * .97, H * .66, s * .84);
+
+    // Niebla por detrás de lápidas y camino.
+    const mist = ctx.createLinearGradient(0, H * .52, 0, H * .79);
+    mist.addColorStop(0, '#a9b9bd00'); mist.addColorStop(.55, '#b6c6bd27'); mist.addColorStop(1, '#b6c6bd00');
+    ctx.fillStyle = mist; ctx.fillRect(0, H*.5, W, H*.3);
+
+    // Campo y suelo.
+    const ground = ctx.createLinearGradient(0, H*.58, 0, H);
+    ground.addColorStop(0, '#344b3d'); ground.addColorStop(.35, '#263d34'); ground.addColorStop(1, '#17282c');
+    ctx.fillStyle = ground; ctx.fillRect(0, H*.58, W, H*.42);
+
+    // Siluetas de lápidas y rejas en el plano medio.
+    for (let i = 0; i < Math.ceil(W / (95 * s)); i++) {
+      const x = i * 95 * s + 36 * s;
+      if (Math.abs(x - W * .12) < 54 * s || Math.abs(x - W * .77) < 46 * s) continue;
+      const top = H * (.59 + rand(i + 11) * .055);
+      drawGravestone(x, top, (0.72 + rand(i + 15) * .40) * s, i % 3);
+    }
+    drawFence(0, H*.64, W, s);
+
+    // Camino ancho y limpio para leer a las unidades.
+    const pathTop = y - 35 * s, pathBottom = y + 28 * s;
+    ctx.fillStyle = '#16272b88'; ctx.fillRect(0, pathTop + 5*s, W, pathBottom - pathTop + 8*s);
+    const path = ctx.createLinearGradient(0, pathTop, 0, pathBottom);
+    path.addColorStop(0, '#76634e'); path.addColorStop(.20, '#a18a68'); path.addColorStop(.78, '#92785a'); path.addColorStop(1, '#554f40');
+    ctx.fillStyle = path; ctx.fillRect(0, pathTop, W, pathBottom - pathTop);
+    ctx.fillStyle = '#c6ae7c'; ctx.fillRect(0, pathTop, W, 3*s);
+    ctx.fillStyle = '#554a3c'; ctx.fillRect(0, pathBottom - 3*s, W, 4*s);
+    for (let i = 0; i < Math.ceil(W / (90*s)); i++) {
+      const x = (i * 90 + 29) * s;
+      const yy = y + (rand(i + 81) - .5) * 28*s;
+      ellipse(ctx, x, yy, (3 + rand(i+1)*5)*s, (1.4+rand(i+2)*2)*s, i%2?'#645b4b':'#b19a72', null, 0);
+      if (i % 3 === 0) line(ctx, x + 10*s, yy + 5*s, x + 17*s, yy + 7*s, '#544d40', 1.6*s);
+    }
+    // Hierba en los bordes; nunca invade el área útil del camino.
+    for (let i = 0; i < Math.ceil(W / (24*s)); i++) {
+      const x = i * 24*s + rand(i+200)*9*s;
+      for (const edge of [pathTop - 3*s, pathBottom + 3*s]) {
+        line(ctx, x, edge, x - 3*s, edge - (4 + rand(i+30)*7)*s, '#6c9360', 1.8*s);
+        line(ctx, x, edge, x + 4*s, edge - (3 + rand(i+40)*6)*s, '#8ba86b', 1.5*s);
+      }
+    }
+    // Calabazas/faroles como acentos ambientales.
+    drawLantern(W*.31, y - 66*s, s*.58);
+    drawPumpkin(W*.88, y + 18*s, s*.45);
+  }
+
+  function drawDistantChurch(x, y, s) {
+    ctx.save(); ctx.translate(x,y); ctx.scale(s,s);
+    poly(ctx,[[-31,0],[-31,-54],[0,-79],[31,-54],[31,0]],'#1a2935','#18222c',3);
+    poly(ctx,[[-13,-55],[-13,-91],[0,-109],[13,-91],[13,-55]],'#202c3b','#18222c',3);
+    rr(ctx,-7,-73,14,18,3,'#d7c89a','#18222c',2);
+    rr(ctx,-9,-28,18,28,8,'#111e29','#111e29',2);
+    line(ctx,0,-111,0,-125,'#1a2634',3); line(ctx,-8,-118,8,-118,'#1a2634',3);
+    ctx.restore();
+  }
+
+  function drawTreeSilhouette(x, y, s) {
+    ctx.save(); ctx.translate(x,y); ctx.scale(s,s);
+    line(ctx,0,0,5,-122,'#1b2b31',13);
+    line(ctx,4,-79,-31,-126,'#1b2b31',8); line(ctx,-31,-126,-52,-147,'#1b2b31',4);
+    line(ctx,3,-91,35,-132,'#1b2b31',7); line(ctx,35,-132,55,-151,'#1b2b31',4);
+    line(ctx,0,-52,-23,-76,'#1b2b31',7); line(ctx,0,-52,27,-76,'#1b2b31',6);
+    ctx.restore();
+  }
+
+  function drawGravestone(x, y, s, kind) {
+    ctx.save(); ctx.translate(x,y); ctx.scale(s,s);
+    const c = ['#657177','#77766e','#626d72'][kind];
+    if (kind === 0) rr(ctx,-13,-30,26,32,8,c,'#26343a',2.5);
+    else if (kind === 1) poly(ctx,[[-14,0],[-14,-25],[-7,-35],[7,-35],[14,-25],[14,0]],c,'#26343a',2.5);
+    else poly(ctx,[[-15,0],[-15,-25],[0,-39],[15,-25],[15,0]],c,'#26343a',2.5);
+    line(ctx,-7,-21,7,-21,'#aeb6aa',1.5);
+    ctx.restore();
+  }
+
+  function drawFence(x, y, width, s) {
+    ctx.save(); ctx.globalAlpha = .44; ctx.strokeStyle = '#1c2c32'; ctx.lineWidth = 2.4*s;
+    ctx.beginPath(); ctx.moveTo(x,y); ctx.lineTo(x+width,y); ctx.stroke();
+    for (let xx=x; xx<x+width; xx+=26*s) {
+      line(ctx,xx,y+13*s,xx,y-20*s,'#1b2b32',2.4*s);
+      poly(ctx,[[xx-4*s,y-18*s],[xx,y-27*s],[xx+4*s,y-18*s]],'#1b2b32',null,0);
+    }
+    ctx.restore();
+  }
+
+  function drawLantern(x,y,s) {
+    ctx.save(); ctx.translate(x,y); ctx.scale(s,s);
+    const glow=ctx.createRadialGradient(0,-30,2,0,-30,34); glow.addColorStop(0,'#ffd78c66'); glow.addColorStop(1,'#ffd78c00');
+    ctx.fillStyle=glow; ctx.beginPath(); ctx.arc(0,-30,34,0,Math.PI*2); ctx.fill();
+    line(ctx,0,0,0,-58,'#2c3035',4); rr(ctx,-8,-52,16,20,3,'#323c43','#171f29',2); rr(ctx,-5,-48,10,12,2,'#ffcb73',null,0); line(ctx,-12,-55,12,-55,'#202a30',3);
+    ctx.restore();
+  }
+
+  function drawPumpkin(x,y,s) {
+    ctx.save(); ctx.translate(x,y); ctx.scale(s,s);
+    ellipse(ctx,0,0,18,13,'#d47736','#572f27',2.4); ellipse(ctx,-7,0,8,12,'#e78a3f','#572f27',1.5); ellipse(ctx,7,0,8,12,'#c76a31','#572f27',1.5);
+    line(ctx,0,-12,3,-18,'#526b42',3);
+    poly(ctx,[[-7,-2],[-3,-5],[0,-2],[3,-5],[7,-2],[4,5],[0,3],[-4,5]],'#392c2b',null,0);
+    ctx.restore();
+  }
+
+  // ---------- ZOMBIS: siluetas vectoriales provisionales ----------
+  function drawZombieArt(c, type, phase, action = 'walk', flash = false, size = 1) {
+    c.save(); c.scale(size,size);
+    const swing = Math.sin(phase) * (action === 'attack' ? 0.16 : 0.42);
+    const bob = action === 'walk' ? Math.abs(Math.sin(phase*2))*2 : action === 'attack' ? -3 : 0;
+    const outline = '#18232a';
+    let skin = '#88b85d', shirt = '#6b5447';
+    if (type === 'runner') { skin='#9bc76d'; shirt='#6c4540'; }
+    if (type === 'armored') { skin='#91b86b'; shirt='#56636b'; }
+    if (type === 'giant') { skin='#83ad59'; shirt='#624c42'; }
+    if (flash) skin = '#d9edc2';
+
+    // Sombra y piernas.
+    ellipse(c,0,-2, type==='giant'?43:31, 7, '#10191d66', null, 0);
+    if (type === 'giant') {
+      line(c,-17,-41,-25+swing*8,-8,outline,13); line(c,17,-41,28-swing*8,-8,outline,13);
+      line(c,-25+swing*8,-8,-37+swing*8,-4,'#4a403b',14); line(c,28-swing*8,-8,39-swing*8,-4,'#4a403b',14);
+    } else if (type === 'armored') {
+      line(c,-13,-37,-16+swing*7,-5,outline,12); line(c,14,-37,19-swing*7,-5,outline,12);
+      line(c,-16+swing*7,-5,-25,-3,'#494a47',13); line(c,19-swing*7,-5,28,-3,'#494a47',13);
+    } else {
+      line(c,-12,-34,-17+swing*8,-5,outline,10); line(c,12,-34,18-swing*8,-5,outline,10);
+      line(c,-17+swing*8,-5,-26,-3,'#4a413b',11); line(c,18-swing*8,-5,27,-3,'#4a413b',11);
+    }
+
+    if (type === 'runner') {
+      // Postura inclinada y cuerpo estrecho.
+      c.save(); c.translate(5,-52+bob); c.rotate(-.16);
+      rr(c,-20,-31,39,48,11,shirt,outline,4);
+      poly(c,[[-15,-12],[0,-19],[14,-8],[8,3],[-13,5]],'#7e5749',outline,2.5);
+      c.restore();
+      line(c,-8,-65,-30-swing*15,-40,outline,9); line(c,-30-swing*15,-40,-36-swing*12,-33,skin,8);
+      line(c,14,-63,33+swing*18,-82,outline,9); line(c,33+swing*18,-82,40+swing*16,-90,skin,8);
+      ellipse(c,13,-91,20,19,skin,outline,4);
+      poly(c,[[0,-100],[8,-112],[22,-107],[34,-96],[25,-91],[7,-93]],'#45633c',outline,2);
+      ellipse(c,23,-94,3.5,4,'#f5db83',outline,1.4); ellipse(c,34,-92,2.3,2.3,'#17242a',null,0);
+      line(c,17,-82,31,-79,'#4a3831',2.5);
+    } else if (type === 'armored') {
+      rr(c,-28,-82,58,55,12,shirt,outline,5);
+      poly(c,[[-27,-73],[-42,-86],[-38,-104],[-19,-98],[-15,-83]],'#849096',outline,4);
+      poly(c,[[17,-82],[28,-101],[45,-97],[42,-77],[28,-69]],'#78858b',outline,4);
+      rr(c,-25,-72,49,18,5,'#a4a9a3',outline,3);
+      rr(c,-12,-68,22,14,4,'#5b656a','#303b42',2);
+      line(c,-25,-61,-42-swing*8,-38,outline,12); line(c,-42-swing*8,-38,-44,-28,'#788d62',10);
+      line(c,25,-60,43+swing*8,-42,outline,13); line(c,43+swing*8,-42,46,-31,'#879d67',10);
+      ellipse(c,5,-101,22,21,skin,outline,4);
+      poly(c,[[-17,-104],[-14,-122],[5,-128],[24,-119],[25,-102],[12,-109],[-1,-108]],'#687b7e',outline,4);
+      ellipse(c,11,-102,4,4,'#f4d978',outline,1.5); ellipse(c,23,-100,3,3,'#16232a',null,0);
+      line(c,2,-88,19,-86,'#3c302c',3);
+    } else if (type === 'giant') {
+      rr(c,-39,-101,78,68,24,shirt,outline,6);
+      poly(c,[[-35,-91],[-57,-77],[-60,-53],[-43,-44],[-28,-64]],skin,outline,5);
+      poly(c,[[35,-91],[58,-78],[65,-54],[47,-43],[30,-62]],skin,outline,5);
+      line(c,-48,-54,-60-swing*7,-32,outline,18); line(c,-60-swing*7,-32,-68,-25,skin,17);
+      line(c,49,-53,62+swing*7,-30,outline,18); line(c,62+swing*7,-30,70,-23,skin,17);
+      ellipse(c,7,-133,33,31,skin,outline,6);
+      poly(c,[[-25,-139],[-16,-164],[9,-169],[30,-153],[35,-131],[16,-141],[-4,-139]],'#536943',outline,4);
+      ellipse(c,1,-137,6,7,'#f4d879',outline,2); ellipse(c,24,-134,5,6,'#f4d879',outline,2);
+      ellipse(c,3,-136,2.5,3,'#1b2928',null,0); ellipse(c,25,-134,2.5,3,'#1b2928',null,0);
+      poly(c,[[-2,-119],[8,-111],[22,-117],[17,-106],[4,-105]],'#3a2828',outline,2.5);
+      line(c,-20,-94,-8,-85,'#9ab86b',3); line(c,19,-96,29,-87,'#9ab86b',3);
+    } else {
+      // Caminante clásico: espalda encorvada y brazos extendidos.
+      rr(c,-22,-75,47,47,13,shirt,outline,4);
+      poly(c,[[-19,-66],[-5,-74],[18,-60],[13,-44],[-14,-43]],'#795b48',outline,2.5);
+      line(c,-17,-66,-38-swing*15,-49,outline,9); line(c,-38-swing*15,-49,-48-swing*14,-43,skin,8);
+      line(c,18,-67,37+swing*15,-52,outline,9); line(c,37+swing*15,-52,48+swing*14,-47,skin,8);
+      ellipse(c,4,-99,22,21,skin,outline,4);
+      poly(c,[[-16,-105],[-11,-119],[4,-125],[21,-115],[25,-101],[8,-108],[-3,-104]],'#536b3f',outline,3);
+      ellipse(c,12,-101,4,4,'#f3d979',outline,1.5); ellipse(c,24,-98,2.5,2.5,'#15242a',null,0);
+      line(c,5,-87,21,-85,'#43302c',2.8);
+      line(c,-3,-83,-7,-78,'#d0d18b',2);
+    }
+
+    // Detalles comunes: costuras, rasgones y brillos.
+    if (type !== 'giant') {
+      line(c,-12,-59,-3,-49,'#c4ae7c',2); line(c,7,-35,17,-43,'#c4ae7c',2);
+    }
+    if (type === 'armored') {
+      rr(c,-6,-53,15,8,3,'#d5b36a','#28333a',1.6);
+    }
+    c.restore();
+  }
+
+  function drawPortraits() {
+    document.querySelectorAll('.unit-art').forEach(el => {
+      const c = el.getContext('2d');
+      c.clearRect(0, 0, el.width, el.height);
+      const type = el.dataset.portrait;
+      const reference = referenceImages[type];
+      if (reference && reference.complete && reference.naturalWidth) {
+        c.drawImage(reference, 2, 0, el.width - 4, el.height);
+      } else {
+        c.save(); c.translate(el.width * .50, el.height * .93);
+        drawZombieArt(c, type, 1.4, 'walk', false, .56);
+        c.restore();
+      }
+    });
+  }
+
+  function drawUnit(unit) {
+    const s = S;
+    ctx.save();
+
+    // No existe estado idle: mientras no ataca, el zombi conserva su ciclo walk/run.
+    const movementState = unit.type === 'runner' ? 'run' : 'walk';
+    const state = unit.dead ? 'death'
+      : unit.attackTimer > 0 ? 'attack'
+      : movementState;
+
+    if (unit.flash > 0 && !unit.dead) ctx.globalAlpha = unit.flash > .08 ? .72 : 1;
+    ctx.translate(unit.x, unit.y);
+
+    const rendered = drawSpriteAnimation(ctx, unit.type, state, unit.animTime || 0, s);
+    if (!rendered) {
+      const fallbackAction = state === 'attack' ? 'attack' : 'walk';
+      drawZombieArt(ctx, unit.type, elapsed * (unit.type === 'runner' ? 10 : 6) + unit.phase, fallbackAction, unit.flash > .08, s);
+    }
+    ctx.restore();
+
+    if (unit.dead) return;
+    const barW = Math.max(28, unit.width * s * .86);
+    const barY = roadY() - unit.height * s - 18 * s;
+    rr(ctx, unit.x - barW / 2, barY, barW, 5 * s, 2 * s, '#172129', '#11191f', 1 * s);
+    rr(ctx, unit.x - barW / 2, barY, barW * Math.max(0, unit.hp / unit.maxHp), 5 * s, 2 * s, unit.hp / unit.maxHp > .35 ? '#9cdb72' : '#e88a63', null, 0);
+    if (unit.slowTimer > 0) {
+      ctx.fillStyle = '#b8eaff'; ctx.font = `bold ${12 * s}px system-ui`; ctx.textAlign = 'center'; ctx.fillText('✧', unit.x, barY - 4 * s);
+    }
+  }
+
+  // ---------- TORRES Y FORTALEZA ----------
+  function drawArcherFallback(t) {
+    const s=S; ctx.save(); ctx.translate(t.x,roadY()); ctx.scale(s,s);
+    // Respaldo vectorial mientras se descargan los PNG.
+    line(ctx,-30,-3,-27,-90,'#503c31',11); line(ctx,28,-3,27,-90,'#503c31',11);
+    line(ctx,-29,-35,28,-35,'#9b6a43',8); line(ctx,-27,-70,27,-70,'#765037',5);
+    rr(ctx,-48,-98,96,13,4,'#a57549','#342d2c',4);
+    poly(ctx,[[-51,-99],[-38,-124],[38,-124],[52,-99]],'#4a3b39','#202932',4);
+    poly(ctx,[[-40,-122],[0,-151],[41,-122]],'#704738','#202932',4);
+    ellipse(ctx,4,-105,10,10,'#d2a36e','#273039',2.5);
+    rr(ctx,-7,-96,22,23,6,'#526d4b','#1e2a2c',2.5);
+    line(ctx,12,-92,26,-81,'#c6aa70',3); line(ctx,26,-81,30,-96,'#d8c89f',2);
+    line(ctx,-8,-91,-18,-82,'#273039',4);
+    line(ctx,36,-125,36,-160,'#302f35',3); poly(ctx,[[38,-157],[65,-151],[38,-142]],'#9b4145','#34242c',2);
+    ctx.restore();
+  }
+
+  function drawArcher(t) {
+    const towerImage = archerImages.tower;
+    const idleImage = archerImages.idle;
+    const attackImage = archerImages.attack;
+    if (!imageReady(towerImage) || !imageReady(idleImage)) {
+      drawArcherFallback(t);
+      return;
+    }
+
+    const s = S, y = roadY();
+    ctx.save();
+    ctx.translate(t.x, y);
+    ctx.scale(s, s);
+
+    // La torre queda anclada al camino; su arte cuadrado se escala a una huella de 166 unidades.
+    ctx.drawImage(towerImage, -83, -166, 166, 166);
+
+    // El arquero se coloca sobre la plataforma, centrado y con la línea de apoyo fija.
+    // Cada celda mide 512x512; las hojas idle/attack comparten una línea de pies cercana a Y=480.
+    const isAttacking = t.attackTimer > 0 && imageReady(attackImage);
+    const sheet = isAttacking ? attackImage : idleImage;
+    const config = isAttacking ? ARCHER_ART.attack : ARCHER_ART.idle;
+    const time = isAttacking ? t.animTime : elapsed + t.slot * 3;
+    const rawFrame = Math.floor(Math.max(0, time) * config.fps);
+    const frame = isAttacking
+      ? Math.min(config.frames - 1, rawFrame)
+      : rawFrame % config.frames;
+
+    const cellSize = 70;
+    const spriteY = -151;
+    ctx.drawImage(sheet, frame * 512, 0, 512, 512, -cellSize / 2, spriteY, cellSize, cellSize);
+    ctx.restore();
+  }
+
+  function drawSniper(t) {
+    const s=S; ctx.save(); ctx.translate(t.x,roadY()); ctx.scale(s,s);
+    poly(ctx,[[-37,0],[-31,-127],[-23,-146],[24,-146],[32,-127],[38,0]],'#727b7d','#202a32',4);
+    rr(ctx,-45,-133,90,15,4,'#a1a49a','#273039',4);
+    for(let i=-1;i<=1;i++) rr(ctx,i*25-7,-151,14,21,3,'#68737a','#273039',3);
+    rr(ctx,-27,-98,54,7,2,'#444f57',null,0);
+    rr(ctx,-12,-78,24,37,5,'#283b45','#17232b',3);
+    // tirador y rifle mirando a la izquierda
+    ellipse(ctx,-1,-149,10,10,'#d5a777','#1c2931',2.5);
+    rr(ctx,-13,-139,23,18,5,'#596c5b','#202b32',2.5);
+    line(ctx,-17,-132,-35,-137,'#202930',4); line(ctx,-35,-137,-58,-137,'#202930',4); line(ctx,-55,-137,-55,-133,'#d4b56d',2);
+    line(ctx,12,-134,24,-123,'#202930',3);
+    ctx.restore();
+  }
+
+  function drawCannon(t) {
+    const s=S; ctx.save(); ctx.translate(t.x,roadY()); ctx.scale(s,s);
+    poly(ctx,[[-51,0],[-45,-45],[-28,-61],[28,-61],[45,-45],[51,0]],'#59636a','#202a32',4);
+    rr(ctx,-42,-34,84,18,5,'#78858a','#27333b',3);
+    ellipse(ctx,-27,-8,14,14,'#333d46','#171f28',3); ellipse(ctx,27,-8,14,14,'#333d46','#171f28',3);
+    // tubo hacia la izquierda
+    ctx.save(); ctx.translate(-4,-59); ctx.rotate(-.11);
+    rr(ctx,-58,-17,73,28,8,'#374752','#17232b',4);
+    rr(ctx,-69,-20,19,34,5,'#758087','#17232b',4);
+    rr(ctx,-53,-13,43,5,2,'#8b9997',null,0);
+    ctx.restore();
+    rr(ctx,-20,-75,41,16,5,'#9a704c','#292f32',3);
+    ctx.restore();
+  }
+
+  function drawMagic(t) {
+    const s=S; ctx.save(); ctx.translate(t.x,roadY()); ctx.scale(s,s);
+    poly(ctx,[[-42,0],[-33,-113],[-23,-143],[23,-143],[34,-113],[43,0]],'#56526e','#242539',4);
+    poly(ctx,[[-30,-89],[0,-123],[31,-89],[25,-20],[-25,-20]],'#79658e','#2a2b3d',3);
+    rr(ctx,-49,-9,98,12,4,'#877e87','#27303a',3);
+    // maga
+    ellipse(ctx,-1,-151,12,12,'#e2bd91','#28283a',3);
+    poly(ctx,[[-17,-157],[-9,-177],[3,-184],[17,-165],[13,-151],[0,-160]],'#343047','#1c202d',3);
+    rr(ctx,-12,-140,25,27,7,'#5c416f','#27243a',3);
+    line(ctx,17,-141,31,-178,'#6c513d',4); ellipse(ctx,31,-181,8,8,'#bfa5ff','#3d2f57',2.5);
+    // cristales luminosos
+    poly(ctx,[[-29,-107],[-21,-124],[-13,-107],[-21,-91]],'#8ed7dd','#293c54',2); poly(ctx,[[21,-107],[29,-124],[37,-107],[29,-91]],'#a995e8','#293c54',2);
+    ctx.restore();
+  }
+
+  function drawFortress(t) {
+    const s=S; ctx.save(); ctx.translate(t.x,roadY()); ctx.scale(s,s);
+    // muralla principal y torres almenadas
+    poly(ctx,[[-91,0],[-86,-126],[-61,-143],[-35,-126],[-35,0]],'#77736c','#242b31',5);
+    poly(ctx,[[-37,0],[-37,-157],[-13,-177],[13,-177],[37,-157],[37,0]],'#8a8071','#242b31',5);
+    poly(ctx,[[35,0],[35,-126],[61,-143],[86,-126],[91,0]],'#77736c','#242b31',5);
+    rr(ctx,-88,-139,56,13,3,'#9b8f7c','#242b31',3);
+    rr(ctx,32,-139,56,13,3,'#9b8f7c','#242b31',3);
+    for (let x=-77;x<=77;x+=22) { rr(ctx,x-5,-153,10,17,2,'#77736c','#242b31',2); }
+    rr(ctx,-28,-98,56,99,7,'#554c49','#242b31',4);
+    poly(ctx,[[-30,-97],[0,-121],[30,-97]],'#a58c6c','#242b31',4);
+    rr(ctx,-13,-47,26,48,12,'#302d31','#171f28',3);
+    ellipse(ctx,0,-39,3,3,'#d6ad64',null,0);
+    // ventanas y antorchas
+    rr(ctx,-72,-104,14,24,6,'#f0b979','#34313a',2); rr(ctx,59,-104,14,24,6,'#f0b979','#34313a',2);
+    line(ctx,-72,-117,-72,-127,'#41332f',3); line(ctx,72,-117,72,-127,'#41332f',3);
+    poly(ctx,[[-71,-132],[-78,-122],[-72,-116],[-66,-123]],'#ffbd68','#5b392b',1.5);
+    poly(ctx,[[73,-132],[66,-122],[72,-116],[78,-123]],'#ffbd68','#5b392b',1.5);
+    // banderas
+    line(ctx,-18,-177,-18,-204,'#282b35',3); poly(ctx,[[-16,-202],[7,-197],[-16,-190]],'#a94b53','#3b2834',2);
+    line(ctx,18,-177,18,-201,'#282b35',3); poly(ctx,[[20,-199],[39,-193],[20,-188]],'#a94b53','#3b2834',2);
+    ctx.restore();
+  }
+
+  function drawTower(t) {
+    const s=S, y=roadY();
+    if (t.hp <= 0) {
+      ctx.save(); ctx.translate(t.x,y);
+      ctx.globalAlpha=.9;
+      poly(ctx,[[-t.width*.45*s,0],[-t.width*.38*s,-13*s],[-13*s,-19*s],[2*s,-9*s],[17*s,-17*s],[t.width*.43*s,0]],'#625c54','#242c31',3*s);
+      for(let i=0;i<4;i++) { const x=(rand(i+t.x)*t.width-.5*t.width)*s; line(ctx,x,-7*s,x+8*s,-20*s,'#867663',3*s); }
+      ctx.restore(); return;
+    }
+    if (t.type==='archer') drawArcher(t);
+    else if (t.type==='sniper') drawSniper(t);
+    else if (t.type==='cannon') drawCannon(t);
+    else if (t.type==='magic') drawMagic(t);
+    else drawFortress(t);
+
+    // Vida, rótulo y destello de impacto.
+    const visualHeight = t.type === 'archer' ? 166 : t.height;
+    const visualWidth = t.type === 'archer' ? 114 : t.width;
+    const barW=t.width*s*.88, barY=y-visualHeight*s-12*s;
+    rr(ctx,t.x-barW/2,barY,barW,6*s,3*s,'#1a242c','#111a21',1*s);
+    rr(ctx,t.x-barW/2,barY,barW*Math.max(0,t.hp/t.maxHp),6*s,3*s,t.hp/t.maxHp>.35?'#a5dc76':'#e68b65',null,0);
+    ctx.textAlign='center'; ctx.font=`900 ${Math.max(7,9*s)}px system-ui`;
+    ctx.lineWidth=3*s; ctx.strokeStyle='#18222a'; ctx.strokeText(t.short,t.x,y+16*s);
+    ctx.fillStyle='#f1e6ca'; ctx.fillText(t.short,t.x,y+16*s); ctx.textAlign='left';
+    if(t.hitFlash>0){
+      ctx.save();ctx.globalAlpha=Math.min(.38,t.hitFlash*2.7);ctx.fillStyle='#fff';
+      ctx.fillRect(t.x-visualWidth*s*.5,y-visualHeight*s,visualWidth*s,visualHeight*s);
+      ctx.restore();
+    }
+    if(t.hp/t.maxHp<.42 && elapsed-t.destroyedAt>0){
+      ctx.save();ctx.globalAlpha=.58;
+      line(ctx,t.x-8*s,y-visualHeight*s*.55,t.x+3*s,y-visualHeight*s*.42,'#25262a',2*s);
+      line(ctx,t.x+3*s,y-visualHeight*s*.42,t.x-5*s,y-visualHeight*s*.27,'#25262a',2*s);
+      ctx.restore();
+    }
+  }
+
+  function drawProjectiles() {
+    projectiles.forEach(p=>{
+      if (p.delay > 0) return;
+      ctx.save(); ctx.shadowBlur=9*S; ctx.shadowColor=p.color;
+      if(p.type==='arrow'){
+        const arrowImage = archerImages.arrow;
+        if (imageReady(arrowImage)) {
+          ctx.save();
+          ctx.translate(p.x, p.y);
+          ctx.rotate(p.angle || 0);
+          ctx.drawImage(arrowImage, -22*S, -5.2*S, 44*S, 10.4*S);
+          ctx.restore();
+        } else {
+          line(ctx,p.x+11*S,p.y-4*S,p.x-8*S,p.y+4*S,p.color,2.5*S);
+          poly(ctx,[[p.x-8*S,p.y+4*S],[p.x-2*S,p.y-5*S],[p.x+1*S,p.y+1*S]],'#f3e0b3',null,0);
+        }
+      } else if(p.type==='sniper'){
+        line(ctx,p.x+12*S,p.y,p.x-15*S,p.y,p.color,3.5*S);
+        ellipse(ctx,p.x,p.y,3.5*S,3.5*S,'#fff0c9',null,0);
+      } else if(p.type==='cannon'){
+        ellipse(ctx,p.x,p.y,7*S,7*S,'#34383b','#ffcc75',2*S);
+      } else {
+        ellipse(ctx,p.x,p.y,6*S,6*S,p.color,'#f2dcff',1.6*S);
+        ellipse(ctx,p.x,p.y,2*S,2*S,'#fff',null,0);
+      }
+      ctx.restore();
+    });
+  }
+
+  function drawEffects() {
+    particles.forEach(p=>{
+      const alpha=Math.max(0,p.life/p.maxLife);
+      ctx.globalAlpha=alpha; ctx.fillStyle=p.color;
+      ctx.beginPath();ctx.arc(p.x,p.y,p.size*(.4+alpha*.7),0,Math.PI*2);ctx.fill();
+    });
+    floatingTexts.forEach(t=>{
+      ctx.globalAlpha=Math.max(0,t.life/t.maxLife);ctx.font=`1000 ${13*S}px system-ui`;ctx.textAlign='center';
+      ctx.lineWidth=3*S;ctx.strokeStyle='#17212a';ctx.strokeText(t.text,t.x,t.y);ctx.fillStyle=t.color;ctx.fillText(t.text,t.x,t.y);
+    });
+    ctx.globalAlpha=1;ctx.textAlign='left';
+  }
+
+  function drawEndOverlay() {
+    if(!ended && !paused)return;
+    ctx.fillStyle='rgba(9,14,25,.66)';ctx.fillRect(0,0,W,H);
+    const boxW=Math.min(W*.72,560*S),boxH=Math.min(H*.52,230*S),x=(W-boxW)/2,y=(H-boxH)/2;
+    rr(ctx,x,y,boxW,boxH,17*S,'#263248','#e2c47e',2.5*S);
+    ctx.textAlign='center';
+    if(paused && !ended){
+      ctx.fillStyle='#f6d991';ctx.font=`1000 ${Math.max(22,30*S)}px system-ui`;ctx.fillText('PARTIDA EN PAUSA',W/2,y+boxH*.43);
+      ctx.fillStyle='#e3e8ef';ctx.font=`700 ${Math.max(11,14*S)}px system-ui`;ctx.fillText('Pulsa ▶ para continuar',W/2,y+boxH*.65);
+    }else{
+      ctx.fillStyle=outcome==='victory'?'#ffe18d':'#ffaaa0';ctx.font=`1000 ${Math.max(22,30*S)}px system-ui`;
+      ctx.fillText(outcome==='victory'?'¡NIVEL COMPLETADO!':'¡HORDA DERROTADA!',W/2,y+boxH*.42);
+      ctx.fillStyle='#f5f1e7';ctx.font=`700 ${Math.max(11,14*S)}px system-ui`;
+      ctx.fillText(outcome==='victory'?'La fortaleza del cementerio ha sido destruida.':'Te has quedado sin zombis y sin energía.',W/2,y+boxH*.61);
+      ctx.fillStyle='#c4cfde';ctx.font=`600 ${Math.max(10,12*S)}px system-ui`;ctx.fillText('Pulsa «Reiniciar nivel» para volver a jugar.',W/2,y+boxH*.78);
+    }
+    ctx.textAlign='left';
+  }
+
+  function render() {
+    ctx.save();
+    if(shake>0){const mag=shake*5*S;ctx.translate((Math.random()-.5)*mag,(Math.random()-.5)*mag);}
+    drawBackground();
+    towers.forEach(drawTower);
+    // Los zombis se ordenan por posición para que el solapamiento sea consistente.
+    [...units].sort((a,b)=>a.x-b.x).forEach(drawUnit);
+    drawProjectiles();
+    drawEffects();
+    drawEndOverlay();
+    ctx.restore();
+  }
+
+  function loop(timestamp) {
+    const dt=Math.min((timestamp-lastFrame)/1000||0,.04);
+    lastFrame=timestamp;
+    update(dt);
+    render();
+    requestAnimationFrame(loop);
+  }
+
+  resize();
+  reset();
+  requestAnimationFrame(loop);
+})();
