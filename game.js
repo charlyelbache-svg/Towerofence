@@ -14,31 +14,33 @@
   const restartBtn = $('restartBtn');
   const cards = [...document.querySelectorAll('.unit-card')];
 
+  // Economía y estadísticas reequilibradas: cada zombi tiene un papel claro.
+  // El Caminante sirve para apoyar, pero no debe poder limpiar la campaña por sí solo.
   const UNIT_TYPES = {
-    walker:  { name: 'Caminante', cost: 25, hp: 180, speed: 47, damage: 27, rate: 1.00, reach: 38, height: 112, width: 66, color: '#8bbd61', role: 'equilibrado' },
-    runner:  { name: 'Corredor', cost: 45, hp: 118, speed: 86, damage: 18, rate: 0.58, reach: 34, height: 106, width: 58, color: '#a8c66b', role: 'ligero' },
-    armored: { name: 'Blindado', cost: 70, hp: 390, speed: 31, damage: 49, rate: 1.34, reach: 44, height: 130, width: 82, color: '#8b9b8b', role: 'blindado' },
-    giant:   { name: 'Gigante', cost: 150, hp: 900, speed: 22, damage: 108, rate: 1.55, reach: 55, height: 168, width: 108, color: '#83a65e', role: 'blindado' },
-    bomber:  { name: 'Explosivo', cost: 95, hp: 185, speed: 54, damage: 115, rate: 1.45, reach: 40, height: 124, width: 78, color: '#b1a05d', role: 'explosivo' },
-    toxic:   { name: 'Tóxico', cost: 90, hp: 260, speed: 35, damage: 19, rate: 1.15, reach: 42, height: 126, width: 78, color: '#78b75c', role: 'toxina' }
+    walker:  { name: 'Caminante', cost: 35, hp: 150, speed: 43, damage: 19, rate: 1.15, reach: 38, height: 112, width: 66, color: '#8bbd61', role: 'equilibrado' },
+    runner:  { name: 'Corredor', cost: 60, hp: 105, speed: 92, damage: 16, rate: 0.62, reach: 34, height: 106, width: 58, color: '#a8c66b', role: 'ligero' },
+    armored: { name: 'Blindado', cost: 90, hp: 430, speed: 29, damage: 49, rate: 1.42, reach: 44, height: 130, width: 82, color: '#8b9b8b', role: 'blindado' },
+    giant:   { name: 'Gigante', cost: 180, hp: 880, speed: 20, damage: 125, rate: 1.75, reach: 55, height: 168, width: 108, color: '#83a65e', role: 'blindado' },
+    bomber:  { name: 'Explosivo', cost: 125, hp: 165, speed: 56, damage: 150, rate: 1.45, reach: 40, height: 124, width: 78, color: '#b1a05d', role: 'explosivo', explosionDamage: 150 },
+    toxic:   { name: 'Tóxico', cost: 110, hp: 245, speed: 34, damage: 15, rate: 1.25, reach: 42, height: 126, width: 78, color: '#78b75c', role: 'toxina' }
   };
 
   // Las estadísticas se definen una sola vez. Cada nivel elige una combinación
   // y aplica multiplicadores graduales sin cambiar la identidad de las torres.
   const TOWER_DEFS = {
-    archer:   { name: 'Torre arquera', short: 'ARQUERO', type: 'archer', hp: 165, range: 285, damage: 15, rate: 1.75, reward: 55, width: 114, height: 166, color: '#9c704a', attack: 'arrow' },
-    sniper:   { name: 'Torre francotiradora', short: 'FRANCOTIRADOR', type: 'sniper', hp: 225, range: 420, damage: 31, rate: 2.35, reward: 70, width: 120, height: 166, color: '#75818e', attack: 'sniper' },
-    cannon:   { name: 'Cañón', short: 'CAÑÓN', type: 'cannon', hp: 270, range: 350, damage: 29, rate: 2.75, reward: 90, width: 112, height: 104, color: '#647181', attack: 'cannon' },
-    magic:    { name: 'Torre mágica', short: 'MAGA', type: 'magic', hp: 300, range: 345, damage: 23, rate: 1.65, reward: 120, width: 106, height: 184, color: '#9877bd', attack: 'magic' },
-    frost:    { name: 'Torre de hielo', short: 'HIELO', type: 'frost', hp: 245, range: 300, damage: 12, rate: 1.50, reward: 105, width: 116, height: 154, color: '#77cde5', attack: 'frost' },
-    plague:   { name: 'Torre de peste', short: 'PESTE', type: 'plague', hp: 285, range: 315, damage: 10, rate: 1.45, reward: 115, width: 116, height: 164, color: '#8ebd68', attack: 'plague' },
-    fortress: { name: 'Fortaleza', short: 'FORTALEZA', type: 'fortress', hp: 590, range: 365, damage: 18, rate: 1.10, reward: 0, width: 182, height: 194, color: '#8e765f', attack: 'volley' },
-    boss:     { name: 'Guardián del Sepulcro', short: 'GUARDIÁN', type: 'boss', hp: 1380, range: 360, damage: 29, rate: 1.55, reward: 260, width: 190, height: 220, color: '#9b735d', attack: 'curse' }
+    archer:   { name: 'Torre arquera', short: 'ARQUERO', type: 'archer', hp: 175, range: 285, damage: 16, rate: 1.65, reward: 32, width: 114, height: 166, color: '#9c704a', attack: 'arrow' },
+    sniper:   { name: 'Torre francotiradora', short: 'FRANCOTIRADOR', type: 'sniper', hp: 240, range: 420, damage: 34, rate: 2.15, reward: 38, width: 120, height: 166, color: '#75818e', attack: 'sniper' },
+    cannon:   { name: 'Cañón', short: 'CAÑÓN', type: 'cannon', hp: 290, range: 350, damage: 32, rate: 2.50, reward: 42, width: 124, height: 124, color: '#647181', attack: 'cannon' },
+    magic:    { name: 'Torre mágica', short: 'MAGA', type: 'magic', hp: 320, range: 345, damage: 25, rate: 1.50, reward: 52, width: 106, height: 184, color: '#9877bd', attack: 'magic' },
+    frost:    { name: 'Torre de hielo', short: 'HIELO', type: 'frost', hp: 265, range: 300, damage: 14, rate: 1.35, reward: 38, width: 116, height: 154, color: '#77cde5', attack: 'frost' },
+    plague:   { name: 'Torre de peste', short: 'PESTE', type: 'plague', hp: 300, range: 315, damage: 12, rate: 1.35, reward: 42, width: 116, height: 164, color: '#8ebd68', attack: 'plague' },
+    fortress: { name: 'Fortaleza', short: 'FORTALEZA', type: 'fortress', hp: 650, range: 365, damage: 19, rate: 1.00, reward: 0, width: 182, height: 194, color: '#8e765f', attack: 'volley' },
+    boss:     { name: 'Guardián del Sepulcro', short: 'GUARDIÁN', type: 'boss', hp: 1380, range: 360, damage: 28, rate: 1.50, reward: 140, width: 190, height: 220, color: '#9b735d', attack: 'curse' }
   };
 
   const CAMPAIGN_LEVELS = [
     {
-      name: 'El Cementerio Maldito', subtitle: 'Nivel 1 · Aprende a romper la primera línea de defensas.', energy: 100, hpScale: 1, damageScale: 1,
+      name: 'El Cementerio Maldito', subtitle: 'Nivel 1 · Aprende a romper la primera línea de defensas.', energy: 120, hpScale: 1, damageScale: 1,
       palette: { sky: ['#202b4b', '#4a5874'], ground: ['#344b3d', '#17282c'], mist: '#b6c6bd27' },
       towers: [
         { type: 'archer', slot: .205 }, { type: 'sniper', slot: .385 }, { type: 'cannon', slot: .565 },
@@ -46,7 +48,7 @@
       ]
     },
     {
-      name: 'La Entrada de las Criptas', subtitle: 'Nivel 2 · Dos puestos de arquería protegen el camino.', energy: 120, hpScale: 1.05, damageScale: 1.03,
+      name: 'La Entrada de las Criptas', subtitle: 'Nivel 2 · Dos puestos de arquería protegen el camino.', energy: 130, hpScale: 1.10, damageScale: 1.10,
       palette: { sky: ['#1d2d48', '#536277'], ground: ['#34483f', '#182b30'], mist: '#c0cbdc30' },
       towers: [
         { type: 'archer', slot: .16 }, { type: 'sniper', slot: .35 }, { type: 'archer', slot: .54 },
@@ -54,7 +56,7 @@
       ]
     },
     {
-      name: 'El Patio de las Lápidas', subtitle: 'Nivel 3 · La torre de hielo ralentiza a toda la horda.', energy: 135, hpScale: 1.10, damageScale: 1.08,
+      name: 'El Patio de las Lápidas', subtitle: 'Nivel 3 · La torre de hielo ralentiza a toda la horda.', energy: 140, hpScale: 1.20, damageScale: 1.18,
       palette: { sky: ['#26334d', '#65758a'], ground: ['#3d514d', '#203039'], mist: '#b9d9e83b' },
       towers: [
         { type: 'sniper', slot: .14 }, { type: 'archer', slot: .32 }, { type: 'frost', slot: .50 },
@@ -62,7 +64,7 @@
       ]
     },
     {
-      name: 'El Mausoleo de la Peste', subtitle: 'Nivel 4 · Las defensas tóxicas castigan a los grupos.', energy: 150, hpScale: 1.16, damageScale: 1.10,
+      name: 'El Mausoleo de la Peste', subtitle: 'Nivel 4 · Las defensas tóxicas castigan a los grupos.', energy: 150, hpScale: 1.32, damageScale: 1.25,
       palette: { sky: ['#302945', '#65576f'], ground: ['#40503d', '#1d2b29'], mist: '#a3c18e35' },
       towers: [
         { type: 'archer', slot: .13 }, { type: 'plague', slot: .29 }, { type: 'sniper', slot: .46 },
@@ -70,7 +72,7 @@
       ]
     },
     {
-      name: 'La Capilla de los Cuervos', subtitle: 'Nivel 5 · Hielo, peste y magia cubren todas las distancias.', energy: 170, hpScale: 1.23, damageScale: 1.15,
+      name: 'La Capilla de los Cuervos', subtitle: 'Nivel 5 · Hielo, peste y magia cubren todas las distancias.', energy: 165, hpScale: 1.45, damageScale: 1.33,
       palette: { sky: ['#28283f', '#665c75'], ground: ['#39483d', '#19272c'], mist: '#b6a8d13b' },
       towers: [
         { type: 'sniper', slot: .12 }, { type: 'frost', slot: .27 }, { type: 'plague', slot: .42 },
@@ -78,7 +80,7 @@
       ]
     },
     {
-      name: 'El Sepulcro del Guardián', subtitle: 'Nivel 6 · Jefe final: rompe el escudo del Guardián y destrúyelo.', energy: 195, hpScale: 1.28, damageScale: 1.18,
+      name: 'El Sepulcro del Guardián', subtitle: 'Nivel 6 · Jefe final: rompe el escudo del Guardián y destrúyelo.', energy: 185, hpScale: 1.60, damageScale: 1.45,
       palette: { sky: ['#211d37', '#57475f'], ground: ['#38433b', '#171f29'], mist: '#b4a1cf45' },
       towers: [
         { type: 'archer', slot: .12 }, { type: 'sniper', slot: .27 }, { type: 'frost', slot: .42 },
@@ -88,7 +90,7 @@
   ];
 
   const MAX_UNITS = 32;
-  const CHEAPEST_UNIT = 25;
+  const CHEAPEST_UNIT = 35;
   let W = 900, H = 300, dpr = 1, S = 0.65;
   let energy = 100, units = [], towers = [], projectiles = [], particles = [], floatingTexts = [];
   let elapsed = 0, lastFrame = 0, paused = false, ended = false, outcome = '';
@@ -122,6 +124,11 @@
       walk:   { file: 'assets/zombies/giant/giant_walk.png',   frames: 10, fps: 12, loop: true },
       attack: { file: 'assets/zombies/giant/giant_attack.png', frames: 8,  fps: 12, loop: false },
       death:  { file: 'assets/zombies/giant/giant_death.png',  frames: 8,  fps: 12, loop: false }
+    },
+    // El Explosivo no tiene idle ni death: attack es su secuencia de detonación.
+    bomber: {
+      walk:   { file: 'assets/zombies/explosive/explosive_walk.png',   frames: 10, fps: 12, loop: true },
+      attack: { file: 'assets/zombies/explosive/explosive_attack.png', frames: 8,  fps: 12, loop: false }
     }
   };
   const spriteImages = Object.create(null);
@@ -145,6 +152,7 @@
   loadGameImage('assets/zombies/runner/runner_reference.png', referenceImages, 'runner');
   loadGameImage('assets/zombies/armored/armored_reference.png', referenceImages, 'armored');
   loadGameImage('assets/zombies/giant/giant_reference.png', referenceImages, 'giant');
+  loadGameImage('assets/zombies/explosive/explosive_reference.png', referenceImages, 'bomber');
 
   // ---------- TORRES CON ARTE PNG ----------
   const ARCHER_ART = {
@@ -155,19 +163,41 @@
   };
   const SNIPER_ART = {
     tower: 'assets/towers/sniper/sniper_tower.png',
-    idle: { file: 'assets/towers/sniper/sniper_idle.png', frames: 4, fps: 4 }
+    idle: { file: 'assets/towers/sniper/sniper_idle.png', frames: 4, fps: 4 },
+    attack: { file: 'assets/towers/sniper/sniper_attack.png', frames: 6, fps: 12 },
+    bullet: 'assets/towers/sniper/sniper_bullet.png'
+  };
+  // Estos dos PNG se colocarán cuando estén disponibles. Mientras tanto,
+  // drawCannon conserva el cañón vectorial de respaldo.
+  const CANNON_ART = {
+    tower: 'assets/towers/cannon/cannon_tower.png',
+    fire: 'assets/towers/cannon/cannon_fire.png'
   };
   const archerImages = Object.create(null);
   const sniperImages = Object.create(null);
+  const cannonImages = Object.create(null);
   loadGameImage(ARCHER_ART.tower, archerImages, 'tower');
   loadGameImage(ARCHER_ART.idle.file, archerImages, 'idle');
   loadGameImage(ARCHER_ART.attack.file, archerImages, 'attack');
   loadGameImage(ARCHER_ART.arrow, archerImages, 'arrow');
   loadGameImage(SNIPER_ART.tower, sniperImages, 'tower');
   loadGameImage(SNIPER_ART.idle.file, sniperImages, 'idle');
+  loadGameImage(SNIPER_ART.attack.file, sniperImages, 'attack');
+  loadGameImage(SNIPER_ART.bullet, sniperImages, 'bullet');
+  loadGameImage(CANNON_ART.tower, cannonImages, 'tower');
+  loadGameImage(CANNON_ART.fire, cannonImages, 'fire');
 
   function imageReady(image) {
     return !!(image && image.complete && image.naturalWidth > 0);
+  }
+
+  function drawImageContain(c, image, x, y, width, height) {
+    if (!imageReady(image)) return false;
+    const scale = Math.min(width / image.naturalWidth, height / image.naturalHeight);
+    const drawW = image.naturalWidth * scale;
+    const drawH = image.naturalHeight * scale;
+    c.drawImage(image, x + (width - drawW) / 2, y + (height - drawH) / 2, drawW, drawH);
+    return true;
   }
 
   function drawSpriteAnimation(c, type, state, time, scale) {
@@ -349,15 +379,60 @@
     return next;
   }
 
+  function beginBomberDetonation(unit, targetTower = null) {
+    if (!unit || unit.detonating) return;
+    unit.hp = 0;
+    unit.dead = true;
+    unit.detonating = true;
+    unit.animTime = 0;
+    unit.attackTimer = 0;
+    unit.blastApplied = false;
+    unit.explosionTower = targetTower && targetTower.hp > 0 ? targetTower : getNextTower(unit);
+    unit.isMoving = false;
+  }
+
+  function applyBomberBlast(unit) {
+    if (!unit || unit.blastApplied) return;
+    unit.blastApplied = true;
+    const directTarget = unit.explosionTower && unit.explosionTower.hp > 0 ? unit.explosionTower : null;
+    const directRange = 155 * S;
+    const splashRange = 245 * S;
+    let damaged = 0;
+
+    towers.forEach(tower => {
+      if (tower.hp <= 0) return;
+      const distance = Math.abs(tower.x - unit.x);
+      if (tower === directTarget && distance <= directRange) {
+        damageTower(tower, unit.explosionDamage || unit.damage, unit.x, 'explosive');
+        damaged++;
+      } else if (distance <= splashRange) {
+        const splashFactor = directTarget ? 0.38 : 0.24;
+        damageTower(tower, Math.round((unit.explosionDamage || unit.damage) * splashFactor), unit.x, 'explosive');
+        damaged++;
+      }
+    });
+
+    burst(unit.x, roadY() - 34 * S, '#ff9d35', 34, 2.0);
+    burst(unit.x, roadY() - 22 * S, '#ffe36b', 18, 1.35);
+    addFloatText(unit.x, roadY() - 92 * S, damaged ? '¡BOOOOM!' : '¡BOOM!', '#ffd27a');
+  }
+
   function applyDamageToUnit(unit, damage, color = '#ff8b78', damageType = 'physical') {
     if (!unit || unit.hp <= 0 || unit.dead) return;
     let effectiveDamage = damage;
-    if (unit.type === 'armored' && damageType === 'physical') effectiveDamage *= 0.66;
-    if (unit.type === 'giant' && damageType === 'physical') effectiveDamage *= 0.84;
-    if (unit.type === 'bomber' && damageType === 'explosive') effectiveDamage *= 0.78;
+    if (unit.type === 'armored' && damageType === 'physical') effectiveDamage *= 0.62;
+    if (unit.type === 'giant' && damageType === 'physical') effectiveDamage *= 0.82;
+    if (unit.type === 'bomber' && damageType === 'explosive') effectiveDamage *= 0.82;
+    if (unit.type === 'toxic' && damageType === 'poison') effectiveDamage *= 0.55;
+    if (unit.type === 'runner' && damageType === 'explosive') effectiveDamage *= 1.18;
     unit.hp -= effectiveDamage;
     unit.flash = 0.16;
     if (unit.hp <= 0) {
+      if (unit.type === 'bomber') {
+        // Si lo destruyen antes de llegar, también detona; solo daña torres cercanas.
+        beginBomberDetonation(unit);
+        return;
+      }
       unit.hp = 0;
       unit.dead = true;
       unit.animTime = 0;
@@ -367,17 +442,20 @@
     }
   }
 
-  function applyTowerPoison(tower, duration = 4, dps = 7) {
+  function applyTowerPoison(tower, duration = 3.6, dps = 4.8) {
     if (!tower || tower.hp <= 0) return;
     tower.poisonTimer = Math.max(tower.poisonTimer || 0, duration);
     tower.poisonDps = Math.max(tower.poisonDps || 0, dps);
     tower.poisonTick = Math.min(tower.poisonTick || 0.35, 0.35);
   }
 
-  function damageTower(tower, damage, sourceX) {
+  function damageTower(tower, damage, sourceX, damageType = 'physical') {
     if (!tower || tower.hp <= 0) return;
     let effectiveDamage = damage;
-    if (tower.type === 'boss' && tower.bossShield > 0) effectiveDamage *= 0.48;
+    // Murallas y jefe resisten golpes simples; explosivos y toxinas sirven de contrajuego.
+    if (damageType === 'physical' && tower.type === 'fortress') effectiveDamage *= 0.76;
+    if (damageType === 'physical' && tower.type === 'boss') effectiveDamage *= 0.68;
+    if (tower.type === 'boss' && tower.bossShield > 0) effectiveDamage *= damageType === 'explosive' ? 0.70 : 0.48;
     tower.hp = Math.max(0, tower.hp - effectiveDamage);
     tower.hitFlash = 0.14;
     if (tower.hp <= 0 && !tower.rewarded) {
@@ -421,10 +499,11 @@
 
   function towerDamageAgainst(tower, target) {
     let multiplier = 1;
-    // Contrajuego: la magia atraviesa parte de la armadura y el hielo castiga a los rápidos.
-    if (tower.type === 'magic' && target.role === 'blindado') multiplier = 1.55;
-    if (tower.type === 'frost' && target.type === 'runner') multiplier = 1.35;
-    if (tower.type === 'sniper' && target.type === 'bomber') multiplier = 1.18;
+    // Contrajuego claro: cada defensa amenaza a una clase distinta de zombi.
+    if (tower.type === 'magic' && target.role === 'blindado') multiplier = target.type === 'giant' ? 1.38 : 1.65;
+    if (tower.type === 'frost' && target.type === 'runner') multiplier = 1.50;
+    if (tower.type === 'sniper' && target.type === 'bomber') multiplier = 1.25;
+    if (tower.type === 'plague' && target.type === 'bomber') multiplier = 1.12;
     return Math.round(tower.damage * multiplier);
   }
 
@@ -447,10 +526,15 @@
       });
     } else if (tower.attack === 'sniper') {
       tower.animTime = 0;
-      tower.attackTimer = 0.18;
-      makeProjectile(tower, target, hitDamage, { speed: 680, color: '#ff876f', type: 'sniper' });
+      tower.attackTimer = SNIPER_ART.attack.frames / SNIPER_ART.attack.fps;
+      makeProjectile(tower, target, hitDamage, {
+        speed: 760, color: '#ffb65f', type: 'sniper',
+        // Sale después del fotograma de fogonazo del rifle.
+        delay: 2 / SNIPER_ART.attack.fps, damageType: 'physical'
+      });
     } else if (tower.attack === 'cannon') {
-      makeProjectile(tower, target, hitDamage, { speed: 310, color: '#ffb15f', type: 'cannon', radius: 105, splashDamage: Math.round(hitDamage * 0.62), damageType: 'explosive' });
+      tower.attackTimer = 0.22;
+      makeProjectile(tower, target, hitDamage, { speed: 310, color: '#ffb15f', type: 'cannon', radius: 105, splashDamage: Math.round(hitDamage * 0.58), damageType: 'explosive' });
     } else if (tower.attack === 'magic') {
       makeProjectile(tower, target, hitDamage, { speed: 390, color: '#c4a1ff', type: 'magic', chainDamage: 13, slow: 1.35, damageType: 'magic' });
     } else if (tower.attack === 'frost') {
@@ -494,6 +578,10 @@
     units.forEach(unit => {
       if (unit.dead) {
         unit.animTime = (unit.animTime || 0) + dt;
+        if (unit.type === 'bomber' && unit.detonating && !unit.blastApplied) {
+          const blastFrameTime = 4 / SPRITE_CONFIG.bomber.attack.fps;
+          if (unit.animTime >= blastFrameTime) applyBomberBlast(unit);
+        }
         return;
       }
 
@@ -519,21 +607,11 @@
         if (unit.x >= stopAt) {
           if (unit.attackCooldown <= 0) {
             if (unit.type === 'bomber') {
-              // El Explosivo se sacrifica y daña también las defensas contiguas.
-              damageTower(targetTower, unit.damage, unit.x);
-              towers.forEach(other => {
-                if (other !== targetTower && other.hp > 0 && Math.abs(other.x - targetTower.x) <= 175 * S) {
-                  damageTower(other, Math.round(unit.damage * 0.38), unit.x);
-                }
-              });
-              burst(unit.x, roadY() - 24 * S, '#ffad4f', 28, 1.9);
-              addFloatText(unit.x, roadY() - 82 * S, '¡BOOM!', '#ffd27a');
-              unit.dead = true;
-              unit.animTime = 0;
-              unit.attackTimer = 0;
+              // No golpea: inicia la misma secuencia de detonación al llegar a la torre.
+              beginBomberDetonation(unit, targetTower);
             } else {
               damageTower(targetTower, unit.damage, unit.x);
-              if (unit.type === 'toxic') applyTowerPoison(targetTower, 4.5, 7);
+              if (unit.type === 'toxic') applyTowerPoison(targetTower, 3.6, 4.8);
               unit.attackCooldown = unit.rate;
               const attackConfig = SPRITE_CONFIG[unit.type] && SPRITE_CONFIG[unit.type].attack;
               const attackDuration = attackConfig ? attackConfig.frames / attackConfig.fps : 8 / 12;
@@ -560,7 +638,9 @@
     units = units.filter(u => {
       if (!u.dead) return true;
       const deathConfig = SPRITE_CONFIG[u.type] && SPRITE_CONFIG[u.type].death;
-      const deathDuration = deathConfig ? deathConfig.frames / deathConfig.fps : (u.type === 'bomber' ? 0.55 : 0.7);
+      const bomberBlast = u.type === 'bomber' && SPRITE_CONFIG.bomber.attack;
+      const deathDuration = bomberBlast ? bomberBlast.frames / bomberBlast.fps
+        : deathConfig ? deathConfig.frames / deathConfig.fps : 0.7;
       return (u.animTime || 0) < deathDuration;
     });
   }
@@ -578,7 +658,7 @@
         tower.poisonTick -= dt;
         if (tower.poisonTick <= 0) {
           tower.poisonTick = .75;
-          damageTower(tower, tower.poisonDps * .75, tower.x - 1);
+          damageTower(tower, tower.poisonDps * .75, tower.x - 1, 'poison');
         }
       }
 
@@ -617,7 +697,7 @@
       const ty = roadY() - (p.target.height || 100) * S * 0.55;
       const dx = tx - p.x, dy = ty - p.y;
       const dist = Math.hypot(dx, dy) || 1;
-      if (p.type === 'arrow') p.angle = Math.atan2(dy, dx) - Math.PI;
+      if (p.type === 'arrow' || p.type === 'sniper') p.angle = Math.atan2(dy, dx) - Math.PI;
       const step = p.speed * dt;
       if (dist <= step + 5 * S) { impactProjectile(p); return false; }
       p.x += dx / dist * step;
@@ -970,7 +1050,8 @@
 
     // No existe estado idle: mientras no ataca, el zombi conserva su ciclo walk/run.
     const movementState = unit.type === 'runner' ? 'run' : 'walk';
-    const state = unit.dead ? 'death'
+    const state = unit.type === 'bomber' && unit.detonating ? 'attack'
+      : unit.dead ? 'death'
       : unit.attackTimer > 0 ? 'attack'
       : movementState;
 
@@ -1049,6 +1130,7 @@
     const s = S;
     const towerImage = sniperImages.tower;
     const idleImage = sniperImages.idle;
+    const attackImage = sniperImages.attack;
     ctx.save();
     ctx.translate(t.x, roadY());
     ctx.scale(s, s);
@@ -1056,13 +1138,19 @@
     if (imageReady(towerImage)) {
       // Torre completa con parapeto, mira y banderas azules.
       ctx.drawImage(towerImage, -89, -166, 178, 166);
-      if (imageReady(idleImage)) {
-        const frame = Math.floor((t.animTime || elapsed) * SNIPER_ART.idle.fps) % SNIPER_ART.idle.frames;
-        // El tirador queda apoyado detrás del parapeto superior, con el rifle hacia la izquierda.
-        ctx.drawImage(idleImage, frame * 512, 0, 512, 512, -42, -174, 84, 84);
+      const isAttacking = t.attackTimer > 0 && imageReady(attackImage);
+      const sheet = isAttacking ? attackImage : idleImage;
+      const config = isAttacking ? SNIPER_ART.attack : SNIPER_ART.idle;
+      if (imageReady(sheet)) {
+        const rawFrame = Math.floor(Math.max(0, t.animTime || 0) * config.fps);
+        const frame = isAttacking
+          ? Math.min(config.frames - 1, rawFrame)
+          : rawFrame % config.frames;
+        // Ambas hojas comparten celdas de 512 y la misma colocación sobre el parapeto.
+        ctx.drawImage(sheet, frame * 512, 0, 512, 512, -42, -174, 84, 84);
       }
     } else {
-      // Dibujo vectorial de respaldo si los PNG aún no están en assets.
+      // Respaldo vectorial si no se ha colocado la torre PNG.
       poly(ctx,[[-37,0],[-31,-127],[-23,-146],[24,-146],[32,-127],[38,0]],'#727b7d','#202a32',4);
       rr(ctx,-45,-133,90,15,4,'#a1a49a','#273039',4);
       for(let i=-1;i<=1;i++) rr(ctx,i*25-7,-151,14,21,3,'#68737a','#273039',3);
@@ -1073,25 +1161,43 @@
       line(ctx,-17,-132,-35,-137,'#202930',4); line(ctx,-35,-137,-58,-137,'#202930',4); line(ctx,-55,-137,-55,-133,'#d4b56d',2);
       line(ctx,12,-134,24,-123,'#202930',3);
     }
-    if (t.attackTimer > 0) {
-      ctx.globalAlpha = Math.min(1, t.attackTimer / .18);
-      poly(ctx,[[-91,-132],[-110,-139],[-97,-128],[-111,-119],[-88,-123]],'#ffe69a','#a65b2f',1.5);
-    }
     ctx.restore();
   }
 
   function drawCannon(t) {
-    const s=S; ctx.save(); ctx.translate(t.x,roadY()); ctx.scale(s,s);
-    poly(ctx,[[-51,0],[-45,-45],[-28,-61],[28,-61],[45,-45],[51,0]],'#59636a','#202a32',4);
-    rr(ctx,-42,-34,84,18,5,'#78858a','#27333b',3);
-    ellipse(ctx,-27,-8,14,14,'#333d46','#171f28',3); ellipse(ctx,27,-8,14,14,'#333d46','#171f28',3);
-    // tubo hacia la izquierda
-    ctx.save(); ctx.translate(-4,-59); ctx.rotate(-.11);
-    rr(ctx,-58,-17,73,28,8,'#374752','#17232b',4);
-    rr(ctx,-69,-20,19,34,5,'#758087','#17232b',4);
-    rr(ctx,-53,-13,43,5,2,'#8b9997',null,0);
-    ctx.restore();
-    rr(ctx,-20,-75,41,16,5,'#9a704c','#292f32',3);
+    const s = S;
+    const cannonImage = cannonImages.tower;
+    const fireImage = cannonImages.fire;
+    ctx.save();
+    ctx.translate(t.x, roadY());
+    ctx.scale(s, s);
+
+    if (imageReady(cannonImage)) {
+      // Mantiene la proporción original del cañón dentro de su área visual.
+      drawImageContain(ctx, cannonImage, -72, -126, 144, 126);
+    } else {
+      // Respaldo vectorial hasta colocar cannon_tower.png.
+      poly(ctx,[[-51,0],[-45,-45],[-28,-61],[28,-61],[45,-45],[51,0]],'#59636a','#202a32',4);
+      rr(ctx,-42,-34,84,18,5,'#78858a','#27333b',3);
+      ellipse(ctx,-27,-8,14,14,'#333d46','#171f28',3); ellipse(ctx,27,-8,14,14,'#333d46','#171f28',3);
+      ctx.save(); ctx.translate(-4,-59); ctx.rotate(-.11);
+      rr(ctx,-58,-17,73,28,8,'#374752','#17232b',4);
+      rr(ctx,-69,-20,19,34,5,'#758087','#17232b',4);
+      rr(ctx,-53,-13,43,5,2,'#8b9997',null,0);
+      ctx.restore();
+      rr(ctx,-20,-75,41,16,5,'#9a704c','#292f32',3);
+    }
+
+    if (t.attackTimer > 0) {
+      if (imageReady(fireImage)) {
+        // Destello independiente en la boca del cañón.
+        drawImageContain(ctx, fireImage, -112, -98, 54, 46);
+      } else {
+        ctx.globalAlpha = Math.min(1, t.attackTimer / .22);
+        poly(ctx,[[-62,-63],[-83,-76],[-72,-60],[-88,-49],[-62,-53]],'#ffd36b','#a65b2f',1.8);
+        ellipse(ctx,-71,-60,7,7,'#fff2bd',null,0);
+      }
+    }
     ctx.restore();
   }
 
@@ -1254,8 +1360,17 @@
           poly(ctx,[[p.x-8*S,p.y+4*S],[p.x-2*S,p.y-5*S],[p.x+1*S,p.y+1*S]],'#f3e0b3',null,0);
         }
       } else if(p.type==='sniper'){
-        line(ctx,p.x+12*S,p.y,p.x-15*S,p.y,p.color,3.5*S);
-        ellipse(ctx,p.x,p.y,3.5*S,3.5*S,'#fff0c9',null,0);
+        const bulletImage = sniperImages.bullet;
+        if (imageReady(bulletImage)) {
+          ctx.save();
+          ctx.translate(p.x, p.y);
+          ctx.rotate(p.angle || 0);
+          drawImageContain(ctx, bulletImage, -31*S, -10.5*S, 62*S, 21*S);
+          ctx.restore();
+        } else {
+          line(ctx,p.x+12*S,p.y,p.x-15*S,p.y,p.color,3.5*S);
+          ellipse(ctx,p.x,p.y,3.5*S,3.5*S,'#fff0c9',null,0);
+        }
       } else if(p.type==='cannon'){
         ellipse(ctx,p.x,p.y,7*S,7*S,'#34383b','#ffcc75',2*S);
       } else if (p.type === 'frost') {
