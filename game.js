@@ -14,33 +14,34 @@
   const restartBtn = $('restartBtn');
   const cards = [...document.querySelectorAll('.unit-card')];
 
-  // Economía y estadísticas reequilibradas: cada zombi tiene un papel claro.
-  // El Caminante sirve para apoyar, pero no debe poder limpiar la campaña por sí solo.
+  // Balance v8: el Caminante es económico; el Corredor mantiene su resistencia y gana por velocidad.
+  // La campaña se prueba con combinaciones distintas: los niveles finales requieren especialización.
   const UNIT_TYPES = {
-    walker:  { name: 'Caminante', cost: 35, hp: 150, speed: 43, damage: 19, rate: 1.15, reach: 38, height: 112, width: 66, color: '#8bbd61', role: 'equilibrado' },
-    runner:  { name: 'Corredor', cost: 60, hp: 105, speed: 92, damage: 16, rate: 0.62, reach: 34, height: 106, width: 58, color: '#a8c66b', role: 'ligero' },
-    armored: { name: 'Blindado', cost: 90, hp: 430, speed: 29, damage: 49, rate: 1.42, reach: 44, height: 130, width: 82, color: '#8b9b8b', role: 'blindado' },
-    giant:   { name: 'Gigante', cost: 180, hp: 880, speed: 20, damage: 125, rate: 1.75, reach: 55, height: 168, width: 108, color: '#83a65e', role: 'blindado' },
-    bomber:  { name: 'Explosivo', cost: 125, hp: 165, speed: 56, damage: 150, rate: 1.45, reach: 40, height: 124, width: 78, color: '#b1a05d', role: 'explosivo', explosionDamage: 150 },
-    toxic:   { name: 'Tóxico', cost: 110, hp: 245, speed: 34, damage: 15, rate: 1.25, reach: 42, height: 126, width: 78, color: '#78b75c', role: 'toxina' }
+    walker:  { name: 'Caminante', cost: 35, hp: 155, speed: 45, damage: 15, rate: 1.22, reach: 38, height: 112, width: 66, color: '#8bbd61', role: 'equilibrado' },
+    // El Corredor conserva la misma resistencia base que el Caminante; su ventaja es la velocidad.
+    runner:  { name: 'Corredor', cost: 60, hp: 155, speed: 92, damage: 16, rate: 0.68, reach: 34, height: 106, width: 58, color: '#a8c66b', role: 'ligero' },
+    armored: { name: 'Blindado', cost: 95, hp: 460, speed: 30, damage: 48, rate: 1.40, reach: 44, height: 130, width: 82, color: '#8b9b8b', role: 'blindado' },
+    giant:   { name: 'Gigante', cost: 185, hp: 930, speed: 21, damage: 124, rate: 1.75, reach: 55, height: 168, width: 108, color: '#83a65e', role: 'blindado' },
+    bomber:  { name: 'Explosivo', cost: 120, hp: 190, speed: 57, damage: 235, rate: 1.45, reach: 40, height: 124, width: 78, color: '#b1a05d', role: 'explosivo', explosionDamage: 235 },
+    toxic:   { name: 'Tóxico', cost: 105, hp: 285, speed: 36, damage: 16, rate: 1.15, reach: 42, height: 126, width: 78, color: '#78b75c', role: 'toxina' }
   };
 
   // Las estadísticas se definen una sola vez. Cada nivel elige una combinación
   // y aplica multiplicadores graduales sin cambiar la identidad de las torres.
   const TOWER_DEFS = {
-    archer:   { name: 'Torre arquera', short: 'ARQUERO', type: 'archer', hp: 175, range: 285, damage: 16, rate: 1.65, reward: 32, width: 114, height: 166, color: '#9c704a', attack: 'arrow' },
-    sniper:   { name: 'Torre francotiradora', short: 'FRANCOTIRADOR', type: 'sniper', hp: 240, range: 420, damage: 34, rate: 2.15, reward: 38, width: 120, height: 166, color: '#75818e', attack: 'sniper' },
-    cannon:   { name: 'Cañón', short: 'CAÑÓN', type: 'cannon', hp: 290, range: 350, damage: 32, rate: 2.50, reward: 42, width: 124, height: 124, color: '#647181', attack: 'cannon' },
-    magic:    { name: 'Torre mágica', short: 'MAGA', type: 'magic', hp: 320, range: 345, damage: 25, rate: 1.50, reward: 52, width: 106, height: 184, color: '#9877bd', attack: 'magic' },
-    frost:    { name: 'Torre de hielo', short: 'HIELO', type: 'frost', hp: 265, range: 300, damage: 14, rate: 1.35, reward: 38, width: 116, height: 154, color: '#77cde5', attack: 'frost' },
-    plague:   { name: 'Torre de peste', short: 'PESTE', type: 'plague', hp: 300, range: 315, damage: 12, rate: 1.35, reward: 42, width: 116, height: 164, color: '#8ebd68', attack: 'plague' },
-    fortress: { name: 'Fortaleza', short: 'FORTALEZA', type: 'fortress', hp: 650, range: 365, damage: 19, rate: 1.00, reward: 0, width: 182, height: 194, color: '#8e765f', attack: 'volley' },
-    boss:     { name: 'Guardián del Sepulcro', short: 'GUARDIÁN', type: 'boss', hp: 1380, range: 360, damage: 28, rate: 1.50, reward: 140, width: 190, height: 220, color: '#9b735d', attack: 'curse' }
+    archer:   { name: 'Torre arquera', short: 'ARQUERO', type: 'archer', hp: 170, range: 285, damage: 14, rate: 1.65, reward: 60, width: 114, height: 166, color: '#9c704a', attack: 'arrow' },
+    sniper:   { name: 'Torre francotiradora', short: 'FRANCOTIRADOR', type: 'sniper', hp: 225, range: 420, damage: 30, rate: 2.20, reward: 70, width: 120, height: 166, color: '#75818e', attack: 'sniper' },
+    cannon:   { name: 'Cañón', short: 'CAÑÓN', type: 'cannon', hp: 275, range: 350, damage: 27, rate: 2.60, reward: 80, width: 124, height: 124, color: '#647181', attack: 'cannon' },
+    magic:    { name: 'Torre mágica', short: 'MAGA', type: 'magic', hp: 300, range: 345, damage: 23, rate: 1.70, reward: 90, width: 106, height: 184, color: '#9877bd', attack: 'magic' },
+    frost:    { name: 'Torre de hielo', short: 'HIELO', type: 'frost', hp: 245, range: 300, damage: 11, rate: 1.50, reward: 70, width: 116, height: 154, color: '#77cde5', attack: 'frost' },
+    plague:   { name: 'Torre de peste', short: 'PESTE', type: 'plague', hp: 275, range: 315, damage: 9, rate: 1.60, reward: 75, width: 116, height: 164, color: '#8ebd68', attack: 'plague' },
+    fortress: { name: 'Fortaleza', short: 'FORTALEZA', type: 'fortress', hp: 570, range: 365, damage: 17, rate: 1.15, reward: 55, width: 182, height: 194, color: '#8e765f', attack: 'volley' },
+    boss:     { name: 'Guardián del Sepulcro', short: 'GUARDIÁN', type: 'boss', hp: 1100, range: 360, damage: 21, rate: 1.90, reward: 210, width: 190, height: 220, color: '#9b735d', attack: 'curse' }
   };
 
   const CAMPAIGN_LEVELS = [
     {
-      name: 'El Cementerio Maldito', subtitle: 'Nivel 1 · Aprende a romper la primera línea de defensas.', energy: 120, hpScale: 1, damageScale: 1,
+      name: 'El Cementerio Maldito', subtitle: 'Nivel 1 · Aprende a romper la primera línea de defensas.', energy: 180, hpScale: 0.90, damageScale: 0.96,
       palette: { sky: ['#202b4b', '#4a5874'], ground: ['#344b3d', '#17282c'], mist: '#b6c6bd27' },
       towers: [
         { type: 'archer', slot: .205 }, { type: 'sniper', slot: .385 }, { type: 'cannon', slot: .565 },
@@ -48,7 +49,7 @@
       ]
     },
     {
-      name: 'La Entrada de las Criptas', subtitle: 'Nivel 2 · Dos puestos de arquería protegen el camino.', energy: 130, hpScale: 1.10, damageScale: 1.10,
+      name: 'La Entrada de las Criptas', subtitle: 'Nivel 2 · Dos puestos de arquería protegen el camino.', energy: 175, hpScale: 1.22, damageScale: 1.15,
       palette: { sky: ['#1d2d48', '#536277'], ground: ['#34483f', '#182b30'], mist: '#c0cbdc30' },
       towers: [
         { type: 'archer', slot: .16 }, { type: 'sniper', slot: .35 }, { type: 'archer', slot: .54 },
@@ -56,7 +57,7 @@
       ]
     },
     {
-      name: 'El Patio de las Lápidas', subtitle: 'Nivel 3 · La torre de hielo ralentiza a toda la horda.', energy: 140, hpScale: 1.20, damageScale: 1.18,
+      name: 'El Patio de las Lápidas', subtitle: 'Nivel 3 · La torre de hielo ralentiza a toda la horda.', energy: 175, hpScale: 1.34, damageScale: 1.20,
       palette: { sky: ['#26334d', '#65758a'], ground: ['#3d514d', '#203039'], mist: '#b9d9e83b' },
       towers: [
         { type: 'sniper', slot: .14 }, { type: 'archer', slot: .32 }, { type: 'frost', slot: .50 },
@@ -64,7 +65,7 @@
       ]
     },
     {
-      name: 'El Mausoleo de la Peste', subtitle: 'Nivel 4 · Las defensas tóxicas castigan a los grupos.', energy: 150, hpScale: 1.32, damageScale: 1.25,
+      name: 'El Mausoleo de la Peste', subtitle: 'Nivel 4 · Las defensas tóxicas castigan a los grupos.', energy: 200, hpScale: 1.20, damageScale: 1.12,
       palette: { sky: ['#302945', '#65576f'], ground: ['#40503d', '#1d2b29'], mist: '#a3c18e35' },
       towers: [
         { type: 'archer', slot: .13 }, { type: 'plague', slot: .29 }, { type: 'sniper', slot: .46 },
@@ -72,7 +73,7 @@
       ]
     },
     {
-      name: 'La Capilla de los Cuervos', subtitle: 'Nivel 5 · Hielo, peste y magia cubren todas las distancias.', energy: 165, hpScale: 1.45, damageScale: 1.33,
+      name: 'La Capilla de los Cuervos', subtitle: 'Nivel 5 · Hielo, peste y magia cubren todas las distancias.', energy: 215, hpScale: 1.32, damageScale: 1.20,
       palette: { sky: ['#28283f', '#665c75'], ground: ['#39483d', '#19272c'], mist: '#b6a8d13b' },
       towers: [
         { type: 'sniper', slot: .12 }, { type: 'frost', slot: .27 }, { type: 'plague', slot: .42 },
@@ -80,7 +81,7 @@
       ]
     },
     {
-      name: 'El Sepulcro del Guardián', subtitle: 'Nivel 6 · Jefe final: rompe el escudo del Guardián y destrúyelo.', energy: 185, hpScale: 1.60, damageScale: 1.45,
+      name: 'El Sepulcro del Guardián', subtitle: 'Nivel 6 · Jefe final: rompe el escudo del Guardián y destrúyelo.', energy: 260, hpScale: 1.28, damageScale: 1.15,
       palette: { sky: ['#211d37', '#57475f'], ground: ['#38433b', '#171f29'], mist: '#b4a1cf45' },
       towers: [
         { type: 'archer', slot: .12 }, { type: 'sniper', slot: .27 }, { type: 'frost', slot: .42 },
@@ -219,7 +220,7 @@
     return true;
   }
 
-  const roadY = () => H * 0.755;
+  const roadY = () => H * 0.785;
   const sc = () => S;
   const rand = (n) => {
     const x = Math.sin(n * 127.1 + 311.7) * 43758.5453;
@@ -232,7 +233,7 @@
     W = Math.max(320, rect.width || 900);
     H = Math.max(130, rect.height || 280);
     dpr = Math.min(window.devicePixelRatio || 1, 2);
-    S = Math.max(0.48, Math.min(W / 1180, H / 420));
+    S = Math.max(0.46, Math.min(W / 1300, H / 460));
     canvas.width = Math.round(W * dpr);
     canvas.height = Math.round(H * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -455,7 +456,7 @@
     // Murallas y jefe resisten golpes simples; explosivos y toxinas sirven de contrajuego.
     if (damageType === 'physical' && tower.type === 'fortress') effectiveDamage *= 0.76;
     if (damageType === 'physical' && tower.type === 'boss') effectiveDamage *= 0.68;
-    if (tower.type === 'boss' && tower.bossShield > 0) effectiveDamage *= damageType === 'explosive' ? 0.70 : 0.48;
+    if (tower.type === 'boss' && tower.bossShield > 0) effectiveDamage *= damageType === 'explosive' ? 0.82 : 0.58;
     tower.hp = Math.max(0, tower.hp - effectiveDamage);
     tower.hitFlash = 0.14;
     if (tower.hp <= 0 && !tower.rewarded) {
@@ -810,45 +811,57 @@
       ellipse(ctx, x + 30 * s, cy - 5 * s, 38 * s, 15 * s, '#65748f55', null, 0);
     }
 
-    // Colinas lejanas.
-    poly(ctx, [[0,H*.48],[W*.13,H*.32],[W*.25,H*.43],[W*.39,H*.29],[W*.54,H*.43],[W*.69,H*.31],[W*.83,H*.44],[W,H*.34],[W,H*.70],[0,H*.70]], '#303c51', null, 0);
-    poly(ctx, [[0,H*.57],[W*.18,H*.43],[W*.32,H*.52],[W*.49,H*.40],[W*.66,H*.54],[W*.83,H*.42],[W,H*.53],[W,H*.75],[0,H*.75]], '#263744', null, 0);
+    // Horizonte más alto y más terreno visible: cámara ligeramente elevada.
+    // Los sprites conservan su vista lateral original; no se rotan ni se deforman.
+    poly(ctx, [[0,H*.43],[W*.13,H*.27],[W*.25,H*.38],[W*.39,H*.23],[W*.54,H*.38],[W*.69,H*.26],[W*.83,H*.39],[W,H*.29],[W,H*.66],[0,H*.66]], '#303c51', null, 0);
+    poly(ctx, [[0,H*.52],[W*.18,H*.39],[W*.32,H*.48],[W*.49,H*.35],[W*.66,H*.49],[W*.83,H*.38],[W,H*.48],[W,H*.73],[0,H*.73]], '#263744', null, 0);
 
-    drawDistantChurch(W * .12, H * .57, s * .76);
-    drawTreeSilhouette(W * .02, H * .64, s * 1.15);
-    drawTreeSilhouette(W * .88, H * .63, s * 1.2);
-    drawTreeSilhouette(W * .97, H * .66, s * .84);
+    drawDistantChurch(W * .12, H * .52, s * .72);
+    drawTreeSilhouette(W * .02, H * .59, s * 1.05);
+    drawTreeSilhouette(W * .88, H * .58, s * 1.10);
+    drawTreeSilhouette(W * .97, H * .61, s * .78);
 
-    // Niebla por detrás de lápidas y camino.
-    const mist = ctx.createLinearGradient(0, H * .52, 0, H * .79);
+    // Niebla y elementos del plano medio quedan más atrás del camino.
+    const mist = ctx.createLinearGradient(0, H * .45, 0, H * .76);
     mist.addColorStop(0, '#a9b9bd00'); mist.addColorStop(.55, palette.mist); mist.addColorStop(1, '#b6c6bd00');
-    ctx.fillStyle = mist; ctx.fillRect(0, H*.5, W, H*.3);
+    ctx.fillStyle = mist; ctx.fillRect(0, H*.44, W, H*.34);
 
-    // Campo y suelo.
-    const ground = ctx.createLinearGradient(0, H*.58, 0, H);
+    // Campo con una franja mayor visible entre horizonte y camino.
+    const ground = ctx.createLinearGradient(0, H*.52, 0, H);
     ground.addColorStop(0, palette.ground[0]); ground.addColorStop(.35, '#263d34'); ground.addColorStop(1, palette.ground[1]);
-    ctx.fillStyle = ground; ctx.fillRect(0, H*.58, W, H*.42);
+    ctx.fillStyle = ground; ctx.fillRect(0, H*.52, W, H*.48);
 
-    // Siluetas de lápidas y rejas en el plano medio.
-    for (let i = 0; i < Math.ceil(W / (95 * s)); i++) {
-      const x = i * 95 * s + 36 * s;
+    // Lápidas, rejas y vegetación en un plano medio elevado.
+    for (let i = 0; i < Math.ceil(W / (105 * s)); i++) {
+      const x = i * 105 * s + 38 * s;
       if (Math.abs(x - W * .12) < 54 * s || Math.abs(x - W * .77) < 46 * s) continue;
-      const top = H * (.59 + rand(i + 11) * .055);
-      drawGravestone(x, top, (0.72 + rand(i + 15) * .40) * s, i % 3);
+      const top = H * (.53 + rand(i + 11) * .055);
+      drawGravestone(x, top, (0.66 + rand(i + 15) * .34) * s, i % 3);
     }
-    drawFence(0, H*.64, W, s);
+    drawFence(0, H*.60, W, s);
 
-    // Camino ancho y limpio para leer a las unidades.
-    const pathTop = y - 35 * s, pathBottom = y + 28 * s;
-    ctx.fillStyle = '#16272b88'; ctx.fillRect(0, pathTop + 5*s, W, pathBottom - pathTop + 8*s);
+    // Camino con más superficie visible, como una vista 2D ligeramente elevada.
+    const pathTop = y - 54 * s, pathBottom = y + 42 * s;
+    ctx.fillStyle = '#16272b88'; ctx.fillRect(0, pathTop + 7*s, W, pathBottom - pathTop + 8*s);
     const path = ctx.createLinearGradient(0, pathTop, 0, pathBottom);
-    path.addColorStop(0, '#76634e'); path.addColorStop(.20, '#a18a68'); path.addColorStop(.78, '#92785a'); path.addColorStop(1, '#554f40');
-    ctx.fillStyle = path; ctx.fillRect(0, pathTop, W, pathBottom - pathTop);
-    ctx.fillStyle = '#c6ae7c'; ctx.fillRect(0, pathTop, W, 3*s);
+    path.addColorStop(0, '#806d55'); path.addColorStop(.18, '#a18a68'); path.addColorStop(.76, '#92785a'); path.addColorStop(1, '#554f40');
+    ctx.fillStyle = path;
+    ctx.beginPath();
+    ctx.moveTo(0, pathTop + 8*s);
+    ctx.lineTo(W*.07, pathTop);
+    ctx.lineTo(W*.93, pathTop);
+    ctx.lineTo(W, pathTop + 8*s);
+    ctx.lineTo(W, pathBottom);
+    ctx.lineTo(0, pathBottom);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = '#c6ae7c'; ctx.lineWidth = 3*s;
+    ctx.beginPath(); ctx.moveTo(0, pathTop + 8*s); ctx.lineTo(W*.07, pathTop); ctx.lineTo(W*.93, pathTop); ctx.lineTo(W, pathTop + 8*s); ctx.stroke();
     ctx.fillStyle = '#554a3c'; ctx.fillRect(0, pathBottom - 3*s, W, 4*s);
-    for (let i = 0; i < Math.ceil(W / (90*s)); i++) {
-      const x = (i * 90 + 29) * s;
-      const yy = y + (rand(i + 81) - .5) * 28*s;
+    // Los adoquines se distribuyen por toda la superficie visible.
+    for (let i = 0; i < Math.ceil(W / (82*s)); i++) {
+      const x = (i * 82 + 29) * s;
+      const yy = y + (rand(i + 81) - .5) * 62*s;
       ellipse(ctx, x, yy, (3 + rand(i+1)*5)*s, (1.4+rand(i+2)*2)*s, i%2?'#645b4b':'#b19a72', null, 0);
       if (i % 3 === 0) line(ctx, x + 10*s, yy + 5*s, x + 17*s, yy + 7*s, '#544d40', 1.6*s);
     }
@@ -861,8 +874,8 @@
       }
     }
     // Calabazas/faroles como acentos ambientales.
-    drawLantern(W*.31, y - 66*s, s*.58);
-    drawPumpkin(W*.88, y + 18*s, s*.45);
+    drawLantern(W*.31, y - 74*s, s*.54);
+    drawPumpkin(W*.88, y + 27*s, s*.42);
   }
 
   function drawDistantChurch(x, y, s) {
@@ -1057,6 +1070,9 @@
 
     if (unit.flash > 0 && !unit.dead) ctx.globalAlpha = unit.flash > .08 ? .72 : 1;
     ctx.translate(unit.x, unit.y);
+
+    // Sombra de apoyo: aporta profundidad sin cambiar el ángulo ni la proporción del sprite.
+    ellipse(ctx, 0, 3*s, Math.max(16, unit.width*s*.52), 5*s, '#10191d66', null, 0);
 
     const rendered = drawSpriteAnimation(ctx, unit.type, state, unit.animTime || 0, s);
     if (!rendered) {
@@ -1301,6 +1317,8 @@
       for(let i=0;i<4;i++) { const x=(rand(i+t.x)*t.width-.5*t.width)*s; line(ctx,x,-7*s,x+8*s,-20*s,'#867663',3*s); }
       ctx.restore(); return;
     }
+    // Sombra baja para separar visualmente la torre del terreno sin alterar su sprite lateral.
+    ellipse(ctx, t.x, y + 4*s, t.width*s*.54, 7*s, '#0b121955', null, 0);
     if (t.type==='archer') drawArcher(t);
     else if (t.type==='sniper') drawSniper(t);
     else if (t.type==='cannon') drawCannon(t);
