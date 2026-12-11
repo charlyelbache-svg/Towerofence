@@ -33,8 +33,8 @@
     sniper:   { name: 'Torre francotiradora', short: 'FRANCOTIRADOR', type: 'sniper', hp: 225, range: 420, damage: 30, rate: 2.20, reward: 70, width: 120, height: 166, color: '#75818e', attack: 'sniper' },
     cannon:   { name: 'Cañón', short: 'CAÑÓN', type: 'cannon', hp: 275, range: 350, damage: 27, rate: 2.60, reward: 80, width: 124, height: 124, color: '#647181', attack: 'cannon' },
     magic:    { name: 'Torre mágica', short: 'MAGA', type: 'magic', hp: 300, range: 345, damage: 23, rate: 1.70, reward: 90, width: 106, height: 184, color: '#9877bd', attack: 'magic' },
-    frost:    { name: 'Torre de hielo', short: 'HIELO', type: 'frost', hp: 245, range: 300, damage: 11, rate: 1.50, reward: 70, width: 116, height: 154, color: '#77cde5', attack: 'frost' },
-    plague:   { name: 'Torre de peste', short: 'PESTE', type: 'plague', hp: 275, range: 315, damage: 9, rate: 1.60, reward: 75, width: 116, height: 164, color: '#8ebd68', attack: 'plague' },
+    frost:    { name: 'Torre de hielo', short: 'HIELO', type: 'frost', hp: 245, range: 300, damage: 11, rate: 1.50, reward: 70, width: 140, height: 188, color: '#77cde5', attack: 'frost' },
+    plague:   { name: 'Torre de peste', short: 'PESTE', type: 'plague', hp: 275, range: 315, damage: 9, rate: 1.60, reward: 75, width: 156, height: 172, color: '#8ebd68', attack: 'plague' },
     fortress: { name: 'Fortaleza', short: 'FORTALEZA', type: 'fortress', hp: 570, range: 365, damage: 17, rate: 1.15, reward: 55, width: 182, height: 194, color: '#8e765f', attack: 'volley' },
     boss:     { name: 'Guardián del Sepulcro', short: 'GUARDIÁN', type: 'boss', hp: 1100, range: 360, damage: 21, rate: 1.90, reward: 210, width: 190, height: 220, color: '#9b735d', attack: 'curse' }
   };
@@ -130,6 +130,11 @@
     bomber: {
       walk:   { file: 'assets/zombies/explosive/explosive_walk.png',   frames: 10, fps: 12, loop: true },
       attack: { file: 'assets/zombies/explosive/explosive_attack.png', frames: 8,  fps: 12, loop: false }
+    },
+    toxic: {
+      walk:   { file: 'assets/zombies/toxic/toxic_walk.png',   frames: 10, fps: 12, loop: true },
+      attack: { file: 'assets/zombies/toxic/toxic_attack.png', frames: 8,  fps: 12, loop: false },
+      death:  { file: 'assets/zombies/toxic/toxic_death.png',  frames: 8,  fps: 12, loop: false }
     }
   };
   const spriteImages = Object.create(null);
@@ -154,6 +159,7 @@
   loadGameImage('assets/zombies/armored/armored_reference.png', referenceImages, 'armored');
   loadGameImage('assets/zombies/giant/giant_reference.png', referenceImages, 'giant');
   loadGameImage('assets/zombies/explosive/explosive_reference.png', referenceImages, 'bomber');
+  loadGameImage('assets/zombies/toxic/toxic_reference.png', referenceImages, 'toxic');
 
   // ---------- TORRES CON ARTE PNG ----------
   const ARCHER_ART = {
@@ -172,11 +178,22 @@
   // drawCannon conserva el cañón vectorial de respaldo.
   const CANNON_ART = {
     tower: 'assets/towers/cannon/cannon_tower.png',
-    fire: 'assets/towers/cannon/cannon_fire.png'
+    fire: 'assets/towers/cannon/cannon_fire.png',
+    bullet: 'assets/towers/cannon/cannon_bullet.png'
+  };
+  const FROST_ART = {
+    tower: 'assets/towers/frost/frost_tower.png',
+    projectile: 'assets/towers/frost/frost_projectile.png'
+  };
+  const PLAGUE_ART = {
+    tower: 'assets/towers/plague/plague_tower.png',
+    projectile: 'assets/towers/plague/plague_projectile.png'
   };
   const archerImages = Object.create(null);
   const sniperImages = Object.create(null);
   const cannonImages = Object.create(null);
+  const frostImages = Object.create(null);
+  const plagueImages = Object.create(null);
   loadGameImage(ARCHER_ART.tower, archerImages, 'tower');
   loadGameImage(ARCHER_ART.idle.file, archerImages, 'idle');
   loadGameImage(ARCHER_ART.attack.file, archerImages, 'attack');
@@ -187,6 +204,11 @@
   loadGameImage(SNIPER_ART.bullet, sniperImages, 'bullet');
   loadGameImage(CANNON_ART.tower, cannonImages, 'tower');
   loadGameImage(CANNON_ART.fire, cannonImages, 'fire');
+  loadGameImage(CANNON_ART.bullet, cannonImages, 'bullet');
+  loadGameImage(FROST_ART.tower, frostImages, 'tower');
+  loadGameImage(FROST_ART.projectile, frostImages, 'projectile');
+  loadGameImage(PLAGUE_ART.tower, plagueImages, 'tower');
+  loadGameImage(PLAGUE_ART.projectile, plagueImages, 'projectile');
 
   function imageReady(image) {
     return !!(image && image.complete && image.naturalWidth > 0);
@@ -477,13 +499,34 @@
   }
 
   function makeProjectile(tower, target, damage, options = {}) {
-    const isArcherArrow = tower.type === 'archer' && (options.type || 'arrow') === 'arrow';
-    const muzzle = isArcherArrow
-      ? -108 * S
-      : tower.type === 'cannon' ? -tower.height * S * 0.52 : -tower.height * S * 0.78;
+    const projectileType = options.type || 'arrow';
+    const isArcherArrow = tower.type === 'archer' && projectileType === 'arrow';
+    let sourceX = tower.x;
+    let sourceY = roadY() - tower.height * S * 0.78;
+
+    // Puntos de salida ajustados a la boca visible de cada estructura lateral.
+    if (isArcherArrow) {
+      sourceX = tower.x - 15 * S;
+      sourceY = roadY() - 108 * S;
+    } else if (tower.type === 'sniper') {
+      sourceX = tower.x - 55 * S;
+      sourceY = roadY() - 139 * S;
+    } else if (tower.type === 'cannon') {
+      sourceX = tower.x - 68 * S;
+      sourceY = roadY() - 70 * S;
+    } else if (tower.type === 'frost') {
+      sourceX = tower.x - 43 * S;
+      sourceY = roadY() - 139 * S;
+    } else if (tower.type === 'plague') {
+      sourceX = tower.x - 48 * S;
+      sourceY = roadY() - 111 * S;
+    } else if (tower.type === 'fortress') {
+      sourceX = tower.x - 18 * S;
+    }
+
     projectiles.push({
-      x: tower.x - (isArcherArrow ? 15 : tower.type === 'fortress' ? 18 : 0) * S,
-      y: roadY() + muzzle,
+      x: sourceX,
+      y: sourceY,
       target, damage, speed: (options.speed || 420) * S,
       color: options.color || '#ffe08a', type: options.type || 'arrow',
       radius: (options.radius || 0) * S,
@@ -698,7 +741,7 @@
       const ty = roadY() - (p.target.height || 100) * S * 0.55;
       const dx = tx - p.x, dy = ty - p.y;
       const dist = Math.hypot(dx, dy) || 1;
-      if (p.type === 'arrow' || p.type === 'sniper') p.angle = Math.atan2(dy, dx) - Math.PI;
+      if (['arrow', 'sniper', 'cannon', 'frost', 'plague'].includes(p.type)) p.angle = Math.atan2(dy, dx) - Math.PI;
       const step = p.speed * dt;
       if (dist <= step + 5 * S) { impactProjectile(p); return false; }
       p.x += dx / dist * step;
@@ -1233,29 +1276,46 @@
   }
 
   function drawFrost(t) {
-    const s = S; ctx.save(); ctx.translate(t.x, roadY()); ctx.scale(s, s);
-    poly(ctx,[[-48,0],[-39,-74],[-23,-95],[23,-95],[40,-68],[48,0]],'#5d788d','#1d3444',4);
-    poly(ctx,[[-35,-22],[-27,-79],[0,-101],[29,-77],[37,-22]],'#426b84','#1d3444',3);
-    rr(ctx,-52,-11,104,13,4,'#9ab6bf','#29414c',3);
-    poly(ctx,[[-28,-88],[-15,-124],[0,-152],[15,-124],[28,-88],[0,-100]],'#b6efff','#386d88',3);
-    poly(ctx,[[-43,-65],[-32,-91],[-21,-65],[-32,-49]],'#79d9f0','#315e7b',2);
-    poly(ctx,[[21,-65],[32,-91],[43,-65],[32,-49]],'#79d9f0','#315e7b',2);
-    for (const x of [-25,25]) { line(ctx,x,-25,x+5,-45,'#d9f8ff',2); }
+    const s = S;
+    ctx.save();
+    ctx.translate(t.x, roadY());
+    ctx.scale(s, s);
+    if (imageReady(frostImages.tower)) {
+      // La imagen incluye la base rocosa y el cañón lateral orientado hacia la horda.
+      drawImageContain(ctx, frostImages.tower, -70, -188, 140, 188);
+    } else {
+      // Respaldo vectorial por si el PNG todavía no está cargado.
+      poly(ctx,[[-48,0],[-39,-74],[-23,-95],[23,-95],[40,-68],[48,0]],'#5d788d','#1d3444',4);
+      poly(ctx,[[-35,-22],[-27,-79],[0,-101],[29,-77],[37,-22]],'#426b84','#1d3444',3);
+      rr(ctx,-52,-11,104,13,4,'#9ab6bf','#29414c',3);
+      poly(ctx,[[-28,-88],[-15,-124],[0,-152],[15,-124],[28,-88],[0,-100]],'#b6efff','#386d88',3);
+      poly(ctx,[[-43,-65],[-32,-91],[-21,-65],[-32,-49]],'#79d9f0','#315e7b',2);
+      poly(ctx,[[21,-65],[32,-91],[43,-65],[32,-49]],'#79d9f0','#315e7b',2);
+      for (const x of [-25,25]) { line(ctx,x,-25,x+5,-45,'#d9f8ff',2); }
+    }
     ctx.restore();
   }
 
   function drawPlague(t) {
-    const s = S; ctx.save(); ctx.translate(t.x, roadY()); ctx.scale(s, s);
-    poly(ctx,[[-49,0],[-42,-87],[-25,-107],[25,-107],[43,-84],[49,0]],'#596b50','#27372d',4);
-    poly(ctx,[[-33,-30],[-28,-84],[0,-119],[28,-84],[33,-30]],'#374b3d','#1e302a',3);
-    rr(ctx,-54,-12,108,14,4,'#817c63','#29352d',3);
-    // Caldero y chimenea de vapor verdoso.
-    rr(ctx,-30,-76,60,40,10,'#34483a','#1b2b27',4);
-    ellipse(ctx,0,-77,31,10,'#a6d96a','#304b32',3);
-    ellipse(ctx,0,-78,22,6,'#d2f27c','#6a873e',1.5);
-    line(ctx,-14,-118,-18,-137,'#87966c',4); line(ctx,14,-118,19,-140,'#87966c',4);
-    ellipse(ctx,-18,-142,8,9,'#b5e879','#4f7043',2); ellipse(ctx,20,-146,7,8,'#9dce65','#4f7043',2);
-    for (const x of [-39,39]) rr(ctx,x-5,-56,10,17,3,'#8d6f4f','#2c3a31',2);
+    const s = S;
+    ctx.save();
+    ctx.translate(t.x, roadY());
+    ctx.scale(s, s);
+    if (imageReady(plagueImages.tower)) {
+      // La boca del cañón y los depósitos quedan mirando hacia la izquierda.
+      drawImageContain(ctx, plagueImages.tower, -78, -172, 156, 172);
+    } else {
+      // Respaldo vectorial mientras el PNG no esté disponible.
+      poly(ctx,[[-49,0],[-42,-87],[-25,-107],[25,-107],[43,-84],[49,0]],'#596b50','#27372d',4);
+      poly(ctx,[[-33,-30],[-28,-84],[0,-119],[28,-84],[33,-30]],'#374b3d','#1e302a',3);
+      rr(ctx,-54,-12,108,14,4,'#817c63','#29352d',3);
+      rr(ctx,-30,-76,60,40,10,'#34483a','#1b2b27',4);
+      ellipse(ctx,0,-77,31,10,'#a6d96a','#304b32',3);
+      ellipse(ctx,0,-78,22,6,'#d2f27c','#6a873e',1.5);
+      line(ctx,-14,-118,-18,-137,'#87966c',4); line(ctx,14,-118,19,-140,'#87966c',4);
+      ellipse(ctx,-18,-142,8,9,'#b5e879','#4f7043',2); ellipse(ctx,20,-146,7,8,'#9dce65','#4f7043',2);
+      for (const x of [-39,39]) rr(ctx,x-5,-56,10,17,3,'#8d6f4f','#2c3a31',2);
+    }
     ctx.restore();
   }
 
@@ -1390,13 +1450,40 @@
           ellipse(ctx,p.x,p.y,3.5*S,3.5*S,'#fff0c9',null,0);
         }
       } else if(p.type==='cannon'){
-        ellipse(ctx,p.x,p.y,7*S,7*S,'#34383b','#ffcc75',2*S);
+        const bulletImage = cannonImages.bullet;
+        if (imageReady(bulletImage)) {
+          ctx.save();
+          ctx.translate(p.x, p.y);
+          ctx.rotate(p.angle || 0);
+          drawImageContain(ctx, bulletImage, -45*S, -16*S, 90*S, 32*S);
+          ctx.restore();
+        } else {
+          ellipse(ctx,p.x,p.y,7*S,7*S,'#34383b','#ffcc75',2*S);
+        }
       } else if (p.type === 'frost') {
-        poly(ctx, [[p.x,p.y-8*S],[p.x+6*S,p.y],[p.x,p.y+8*S],[p.x-6*S,p.y]], '#bff4ff', '#4a98bd', 1.5*S);
-        line(ctx,p.x-10*S,p.y,p.x+10*S,p.y,'#e5fbff',1.5*S);
+        const frostProjectile = frostImages.projectile;
+        if (imageReady(frostProjectile)) {
+          ctx.save();
+          ctx.translate(p.x, p.y);
+          ctx.rotate(p.angle || 0);
+          drawImageContain(ctx, frostProjectile, -18*S, -15*S, 36*S, 30*S);
+          ctx.restore();
+        } else {
+          poly(ctx, [[p.x,p.y-8*S],[p.x+6*S,p.y],[p.x,p.y+8*S],[p.x-6*S,p.y]], '#bff4ff', '#4a98bd', 1.5*S);
+          line(ctx,p.x-10*S,p.y,p.x+10*S,p.y,'#e5fbff',1.5*S);
+        }
       } else if (p.type === 'plague') {
-        ellipse(ctx,p.x,p.y,7*S,7*S,'#9cd45d','#344c35',1.5*S);
-        ellipse(ctx,p.x-2*S,p.y-2*S,2*S,2*S,'#e5ffad',null,0);
+        const plagueProjectile = plagueImages.projectile;
+        if (imageReady(plagueProjectile)) {
+          ctx.save();
+          ctx.translate(p.x, p.y);
+          ctx.rotate(p.angle || 0);
+          drawImageContain(ctx, plagueProjectile, -31*S, -14*S, 62*S, 28*S);
+          ctx.restore();
+        } else {
+          ellipse(ctx,p.x,p.y,7*S,7*S,'#9cd45d','#344c35',1.5*S);
+          ellipse(ctx,p.x-2*S,p.y-2*S,2*S,2*S,'#e5ffad',null,0);
+        }
       } else if (p.type === 'curse') {
         ellipse(ctx,p.x,p.y,9*S,9*S,'#8f5bbf','#e1b9ff',1.8*S);
         ellipse(ctx,p.x,p.y,3*S,3*S,'#fff',null,0);
