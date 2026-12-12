@@ -32,7 +32,7 @@
     archer:   { name: 'Torre arquera', short: 'ARQUERO', type: 'archer', hp: 170, range: 285, damage: 14, rate: 1.65, reward: 60, width: 114, height: 166, color: '#9c704a', attack: 'arrow' },
     sniper:   { name: 'Torre francotiradora', short: 'FRANCOTIRADOR', type: 'sniper', hp: 225, range: 420, damage: 30, rate: 2.20, reward: 70, width: 120, height: 166, color: '#75818e', attack: 'sniper' },
     cannon:   { name: 'Cañón', short: 'CAÑÓN', type: 'cannon', hp: 275, range: 350, damage: 27, rate: 2.60, reward: 80, width: 124, height: 124, color: '#647181', attack: 'cannon' },
-    magic:    { name: 'Torre mágica', short: 'MAGA', type: 'magic', hp: 300, range: 345, damage: 23, rate: 1.70, reward: 90, width: 106, height: 184, color: '#9877bd', attack: 'magic' },
+    wizard:   { name: 'Torre del mago', short: 'MAGO', type: 'wizard', hp: 300, range: 345, damage: 23, rate: 1.70, reward: 90, width: 106, height: 184, color: '#9877bd', attack: 'wizard' },
     frost:    { name: 'Torre de hielo', short: 'HIELO', type: 'frost', hp: 245, range: 300, damage: 11, rate: 1.50, reward: 70, width: 140, height: 188, color: '#77cde5', attack: 'frost' },
     plague:   { name: 'Torre de peste', short: 'PESTE', type: 'plague', hp: 275, range: 315, damage: 9, rate: 1.60, reward: 75, width: 156, height: 172, color: '#8ebd68', attack: 'plague' },
     fortress: { name: 'Fortaleza', short: 'FORTALEZA', type: 'fortress', hp: 570, range: 365, damage: 17, rate: 1.15, reward: 55, width: 182, height: 194, color: '#8e765f', attack: 'volley' },
@@ -45,7 +45,7 @@
       palette: { sky: ['#202b4b', '#4a5874'], ground: ['#344b3d', '#17282c'], mist: '#b6c6bd27' },
       towers: [
         { type: 'archer', slot: .205 }, { type: 'sniper', slot: .385 }, { type: 'cannon', slot: .565 },
-        { type: 'magic', slot: .745 }, { type: 'fortress', slot: .905 }
+        { type: 'wizard', slot: .745 }, { type: 'fortress', slot: .905 }
       ]
     },
     {
@@ -69,7 +69,7 @@
       palette: { sky: ['#302945', '#65576f'], ground: ['#40503d', '#1d2b29'], mist: '#a3c18e35' },
       towers: [
         { type: 'archer', slot: .13 }, { type: 'plague', slot: .29 }, { type: 'sniper', slot: .46 },
-        { type: 'magic', slot: .63 }, { type: 'cannon', slot: .79 }, { type: 'fortress', slot: .93 }
+        { type: 'wizard', slot: .63 }, { type: 'cannon', slot: .79 }, { type: 'fortress', slot: .93 }
       ]
     },
     {
@@ -77,7 +77,7 @@
       palette: { sky: ['#28283f', '#665c75'], ground: ['#39483d', '#19272c'], mist: '#b6a8d13b' },
       towers: [
         { type: 'sniper', slot: .12 }, { type: 'frost', slot: .27 }, { type: 'plague', slot: .42 },
-        { type: 'magic', slot: .58 }, { type: 'cannon', slot: .74 }, { type: 'fortress', slot: .92 }
+        { type: 'wizard', slot: .58 }, { type: 'cannon', slot: .74 }, { type: 'fortress', slot: .92 }
       ]
     },
     {
@@ -85,7 +85,7 @@
       palette: { sky: ['#211d37', '#57475f'], ground: ['#38433b', '#171f29'], mist: '#b4a1cf45' },
       towers: [
         { type: 'archer', slot: .12 }, { type: 'sniper', slot: .27 }, { type: 'frost', slot: .42 },
-        { type: 'plague', slot: .57 }, { type: 'magic', slot: .72 }, { type: 'boss', slot: .91 }
+        { type: 'plague', slot: .57 }, { type: 'wizard', slot: .72 }, { type: 'boss', slot: .91 }
       ]
     }
   ];
@@ -93,7 +93,7 @@
   const MAX_UNITS = 32;
   const CHEAPEST_UNIT = 35;
   let W = 900, H = 300, dpr = 1, S = 0.65;
-  let energy = 100, units = [], towers = [], projectiles = [], particles = [], floatingTexts = [];
+  let energy = 100, units = [], towers = [], projectiles = [], particles = [], floatingTexts = [], impactEffects = [];
   let elapsed = 0, lastFrame = 0, paused = false, ended = false, outcome = '';
   let spawnCooldown = Object.create(null), messageTimer = 0, finishTimer = 0, shake = 0;
   let backgroundSeed = 0;
@@ -189,11 +189,22 @@
     tower: 'assets/towers/plague/plague_tower.png',
     projectile: 'assets/towers/plague/plague_projectile.png'
   };
+  const WIZARD_ART = {
+    tower: 'assets/towers/wizard/wizard_tower.png',
+    projectile: 'assets/towers/wizard/wizard_projectile.png',
+    impact: 'assets/towers/wizard/wizard_impact.png'
+  };
+  const IMPACT_ART = {
+    ice: 'assets/towers/frost/ice_impact.png',
+    toxic: 'assets/towers/plague/toxic_impact.png'
+  };
   const archerImages = Object.create(null);
   const sniperImages = Object.create(null);
   const cannonImages = Object.create(null);
   const frostImages = Object.create(null);
   const plagueImages = Object.create(null);
+  const wizardImages = Object.create(null);
+  const impactImages = Object.create(null);
   loadGameImage(ARCHER_ART.tower, archerImages, 'tower');
   loadGameImage(ARCHER_ART.idle.file, archerImages, 'idle');
   loadGameImage(ARCHER_ART.attack.file, archerImages, 'attack');
@@ -209,6 +220,17 @@
   loadGameImage(FROST_ART.projectile, frostImages, 'projectile');
   loadGameImage(PLAGUE_ART.tower, plagueImages, 'tower');
   loadGameImage(PLAGUE_ART.projectile, plagueImages, 'projectile');
+  loadGameImage(WIZARD_ART.tower, wizardImages, 'tower');
+  loadGameImage(WIZARD_ART.projectile, wizardImages, 'projectile');
+  loadGameImage(WIZARD_ART.impact, impactImages, 'wizard');
+  loadGameImage(IMPACT_ART.ice, impactImages, 'ice');
+  loadGameImage(IMPACT_ART.toxic, impactImages, 'toxic');
+
+  const IMPACT_CONFIG = {
+    wizard: { size: 112, duration: 0.38 },
+    ice:    { size: 112, duration: 0.38 },
+    toxic:  { size: 116, duration: 0.42 }
+  };
 
   function imageReady(image) {
     return !!(image && image.complete && image.naturalWidth > 0);
@@ -309,6 +331,7 @@
     projectiles = [];
     particles = [];
     floatingTexts = [];
+    impactEffects = [];
     elapsed = 0;
     paused = false;
     ended = false;
@@ -384,6 +407,19 @@
 
   function addFloatText(x, y, text, color = '#fff') {
     floatingTexts.push({ x, y, text, color, life: 1.0, maxLife: 1.0 });
+  }
+
+  function spawnImpactEffect(kind, unit) {
+    const config = IMPACT_CONFIG[kind];
+    if (!config || !unit) return;
+    impactEffects.push({
+      kind,
+      x: unit.x,
+      y: (unit.y || roadY()) - (unit.height || 100) * S * 0.48,
+      life: config.duration,
+      duration: config.duration,
+      size: config.size * S
+    });
   }
 
   function burst(x, y, color = '#ffd36b', count = 8, strength = 1) {
@@ -511,6 +547,9 @@
     } else if (tower.type === 'sniper') {
       sourceX = tower.x - 55 * S;
       sourceY = roadY() - 139 * S;
+    } else if (tower.type === 'wizard') {
+      sourceX = tower.x - 56 * S;
+      sourceY = roadY() - 108 * S;
     } else if (tower.type === 'cannon') {
       sourceX = tower.x - 68 * S;
       sourceY = roadY() - 70 * S;
@@ -544,7 +583,7 @@
   function towerDamageAgainst(tower, target) {
     let multiplier = 1;
     // Contrajuego claro: cada defensa amenaza a una clase distinta de zombi.
-    if (tower.type === 'magic' && target.role === 'blindado') multiplier = target.type === 'giant' ? 1.38 : 1.65;
+    if (tower.type === 'wizard' && target.role === 'blindado') multiplier = target.type === 'giant' ? 1.38 : 1.65;
     if (tower.type === 'frost' && target.type === 'runner') multiplier = 1.50;
     if (tower.type === 'sniper' && target.type === 'bomber') multiplier = 1.25;
     if (tower.type === 'plague' && target.type === 'bomber') multiplier = 1.12;
@@ -579,15 +618,15 @@
     } else if (tower.attack === 'cannon') {
       tower.attackTimer = 0.22;
       makeProjectile(tower, target, hitDamage, { speed: 310, color: '#ffb15f', type: 'cannon', radius: 105, splashDamage: Math.round(hitDamage * 0.58), damageType: 'explosive' });
-    } else if (tower.attack === 'magic') {
-      makeProjectile(tower, target, hitDamage, { speed: 390, color: '#c4a1ff', type: 'magic', chainDamage: 13, slow: 1.35, damageType: 'magic' });
+    } else if (tower.attack === 'wizard') {
+      makeProjectile(tower, target, hitDamage, { speed: 390, color: '#c4a1ff', type: 'wizard', chainDamage: 13, slow: 1.35, damageType: 'wizard' });
     } else if (tower.attack === 'frost') {
       makeProjectile(tower, target, hitDamage, { speed: 420, color: '#9deaff', type: 'frost', slow: 2.2, damageType: 'frost' });
     } else if (tower.attack === 'plague') {
       makeProjectile(tower, target, hitDamage, { speed: 360, color: '#a3d95f', type: 'plague', slow: 0.5, poison: 4.2, poisonDps: 5, splashDamage: 5, radius: 55, damageType: 'poison' });
     } else if (tower.attack === 'curse') {
       const phaseDamage = tower.bossPhase >= 3 ? Math.round(hitDamage * 1.28) : tower.bossPhase === 2 ? Math.round(hitDamage * 1.12) : hitDamage;
-      makeProjectile(tower, target, phaseDamage, { speed: 390, color: '#c38cff', type: 'curse', slow: 1.55, splashDamage: 12, radius: 72, damageType: 'magic' });
+      makeProjectile(tower, target, phaseDamage, { speed: 390, color: '#c38cff', type: 'curse', slow: 1.55, splashDamage: 12, radius: 72, damageType: 'arcane' });
     } else {
       candidates.slice(0, 2).forEach((u, i) => makeProjectile(tower, u, towerDamageAgainst(tower, u), { speed: 500, color: '#ffbc78', type: i ? 'bolt2' : 'bolt', damageType: 'physical' }));
     }
@@ -598,6 +637,9 @@
     const target = p.target;
     if (!target || target.hp <= 0 || !units.includes(target)) return;
     applyDamageToUnit(target, p.damage, '#ff8b78', p.damageType || 'physical');
+    if (p.type === 'wizard') spawnImpactEffect('wizard', target);
+    else if (p.type === 'frost') spawnImpactEffect('ice', target);
+    else if (p.type === 'plague') spawnImpactEffect('toxic', target);
     if (p.slow) target.slowTimer = Math.max(target.slowTimer, p.slow);
     if (p.poison) {
       target.poisonTimer = Math.max(target.poisonTimer || 0, p.poison);
@@ -607,13 +649,21 @@
     if (p.chainDamage) {
       const second = units.filter(u => u !== target && u.hp > 0 && Math.abs(u.x - target.x) < 112 * S)
         .sort((a, b) => Math.abs(a.x - target.x) - Math.abs(b.x - target.x))[0];
-      if (second) applyDamageToUnit(second, p.chainDamage, '#d5b2ff', 'magic');
+      if (second) {
+        applyDamageToUnit(second, p.chainDamage, '#d5b2ff', 'wizard');
+        spawnImpactEffect('wizard', second);
+      }
     }
+    const impactColor = p.type === 'wizard' ? '#d1a8ff'
+      : p.type === 'frost' ? '#8fe8ff'
+      : p.type === 'plague' ? '#a5e45b'
+      : p.type === 'curse' ? '#c38cff'
+      : p.type === 'cannon' ? '#ffb15f' : '#ffe09a';
     if (p.splashDamage) {
       units.forEach(u => { if (u !== target && u.hp > 0 && Math.abs(u.x - target.x) <= p.radius) applyDamageToUnit(u, p.splashDamage, '#ffbd70', p.damageType || 'explosive'); });
-      burst(target.x, roadY() - 18 * S, '#ffb15f', 15, 1.25);
+      burst(target.x, roadY() - 18 * S, impactColor, 15, 1.25);
     } else {
-      burst(target.x, roadY() - 35 * S, p.type === 'magic' ? '#d1a8ff' : '#ffe09a', 5, 0.65);
+      burst(target.x, roadY() - 35 * S, impactColor, 5, 0.65);
     }
   }
 
@@ -741,7 +791,7 @@
       const ty = roadY() - (p.target.height || 100) * S * 0.55;
       const dx = tx - p.x, dy = ty - p.y;
       const dist = Math.hypot(dx, dy) || 1;
-      if (['arrow', 'sniper', 'cannon', 'frost', 'plague'].includes(p.type)) p.angle = Math.atan2(dy, dx) - Math.PI;
+      if (['arrow', 'sniper', 'cannon', 'wizard', 'frost', 'plague'].includes(p.type)) p.angle = Math.atan2(dy, dx) - Math.PI;
       const step = p.speed * dt;
       if (dist <= step + 5 * S) { impactProjectile(p); return false; }
       p.x += dx / dist * step;
@@ -786,6 +836,8 @@
       p.vy += 150 * S * dt;
     });
     particles = particles.filter(p => p.life > 0);
+    impactEffects.forEach(effect => { effect.life -= dt; });
+    impactEffects = impactEffects.filter(effect => effect.life > 0);
     floatingTexts.forEach(t => { t.life -= dt; t.y -= 25 * S * dt; });
     floatingTexts = floatingTexts.filter(t => t.life > 0);
     shake = Math.max(0, shake - dt);
@@ -1260,18 +1312,27 @@
     ctx.restore();
   }
 
-  function drawMagic(t) {
-    const s=S; ctx.save(); ctx.translate(t.x,roadY()); ctx.scale(s,s);
-    poly(ctx,[[-42,0],[-33,-113],[-23,-143],[23,-143],[34,-113],[43,0]],'#56526e','#242539',4);
-    poly(ctx,[[-30,-89],[0,-123],[31,-89],[25,-20],[-25,-20]],'#79658e','#2a2b3d',3);
-    rr(ctx,-49,-9,98,12,4,'#877e87','#27303a',3);
-    // maga
-    ellipse(ctx,-1,-151,12,12,'#e2bd91','#28283a',3);
-    poly(ctx,[[-17,-157],[-9,-177],[3,-184],[17,-165],[13,-151],[0,-160]],'#343047','#1c202d',3);
-    rr(ctx,-12,-140,25,27,7,'#5c416f','#27243a',3);
-    line(ctx,17,-141,31,-178,'#6c513d',4); ellipse(ctx,31,-181,8,8,'#bfa5ff','#3d2f57',2.5);
-    // cristales luminosos
-    poly(ctx,[[-29,-107],[-21,-124],[-13,-107],[-21,-91]],'#8ed7dd','#293c54',2); poly(ctx,[[21,-107],[29,-124],[37,-107],[29,-91]],'#a995e8','#293c54',2);
+  function drawWizard(t) {
+    const s = S;
+    ctx.save();
+    ctx.translate(t.x, roadY());
+    ctx.scale(s, s);
+    if (imageReady(wizardImages.tower)) {
+      // La torre del mago tiene el cañón lateral orientado a la izquierda.
+      // Se conserva la huella lógica existente; el PNG se dibuja anclado al camino.
+      drawImageContain(ctx, wizardImages.tower, -84, -184, 168, 184);
+    } else {
+      // Respaldo vectorial hasta que wizard_tower.png esté disponible.
+      poly(ctx,[[-42,0],[-33,-113],[-23,-143],[23,-143],[34,-113],[43,0]],'#56526e','#242539',4);
+      poly(ctx,[[-30,-89],[0,-123],[31,-89],[25,-20],[-25,-20]],'#79658e','#2a2b3d',3);
+      rr(ctx,-49,-9,98,12,4,'#877e87','#27303a',3);
+      ellipse(ctx,-1,-151,12,12,'#e2bd91','#28283a',3);
+      poly(ctx,[[-17,-157],[-9,-177],[3,-184],[17,-165],[13,-151],[0,-160]],'#343047','#1c202d',3);
+      rr(ctx,-12,-140,25,27,7,'#5c416f','#27243a',3);
+      line(ctx,17,-141,31,-178,'#6c513d',4); ellipse(ctx,31,-181,8,8,'#bfa5ff','#3d2f57',2.5);
+      poly(ctx,[[-29,-107],[-21,-124],[-13,-107],[-21,-91]],'#8ed7dd','#293c54',2);
+      poly(ctx,[[21,-107],[29,-124],[37,-107],[29,-91]],'#a995e8','#293c54',2);
+    }
     ctx.restore();
   }
 
@@ -1382,7 +1443,7 @@
     if (t.type==='archer') drawArcher(t);
     else if (t.type==='sniper') drawSniper(t);
     else if (t.type==='cannon') drawCannon(t);
-    else if (t.type==='magic') drawMagic(t);
+    else if (t.type==='wizard') drawWizard(t);
     else if (t.type==='frost') drawFrost(t);
     else if (t.type==='plague') drawPlague(t);
     else if (t.type==='boss') drawBoss(t);
@@ -1449,6 +1510,19 @@
           line(ctx,p.x+12*S,p.y,p.x-15*S,p.y,p.color,3.5*S);
           ellipse(ctx,p.x,p.y,3.5*S,3.5*S,'#fff0c9',null,0);
         }
+      } else if(p.type==='wizard'){
+        const wizardProjectile = wizardImages.projectile;
+        if (imageReady(wizardProjectile)) {
+          ctx.save();
+          ctx.translate(p.x, p.y);
+          ctx.rotate(p.angle || 0);
+          // wizard_projectile.png ya apunta a la izquierda: núcleo delante y estela detrás.
+          ctx.drawImage(wizardProjectile, -32*S, -32*S, 64*S, 64*S);
+          ctx.restore();
+        } else {
+          ellipse(ctx,p.x,p.y,8*S,8*S,'#a64cff','#edc4ff',2*S);
+          ellipse(ctx,p.x,p.y,3*S,3*S,'#fff0ff',null,0);
+        }
       } else if(p.type==='cannon'){
         const bulletImage = cannonImages.bullet;
         if (imageReady(bulletImage)) {
@@ -1500,6 +1574,17 @@
       const alpha=Math.max(0,p.life/p.maxLife);
       ctx.globalAlpha=alpha; ctx.fillStyle=p.color;
       ctx.beginPath();ctx.arc(p.x,p.y,p.size*(.4+alpha*.7),0,Math.PI*2);ctx.fill();
+    });
+    impactEffects.forEach(effect => {
+      const image = impactImages[effect.kind];
+      if (!imageReady(image)) return;
+      const progress = 1 - effect.life / effect.duration;
+      const alpha = Math.min(1, effect.life / (effect.duration * 0.28));
+      const size = effect.size * (0.78 + progress * 0.22);
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.drawImage(image, effect.x - size / 2, effect.y - size / 2, size, size);
+      ctx.restore();
     });
     floatingTexts.forEach(t=>{
       ctx.globalAlpha=Math.max(0,t.life/t.maxLife);ctx.font=`1000 ${13*S}px system-ui`;ctx.textAlign='center';
