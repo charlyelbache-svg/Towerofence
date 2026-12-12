@@ -195,8 +195,8 @@
     impact: 'assets/towers/wizard/wizard_impact.png'
   };
   const IMPACT_ART = {
-    ice: 'assets/towers/frost/ice_impact.png',
-    toxic: 'assets/towers/plague/toxic_impact.png'
+    frost: 'assets/towers/frost/frost_impact.png',
+    plague: 'assets/towers/plague/plague_impact.png'
   };
   const archerImages = Object.create(null);
   const sniperImages = Object.create(null);
@@ -223,13 +223,13 @@
   loadGameImage(WIZARD_ART.tower, wizardImages, 'tower');
   loadGameImage(WIZARD_ART.projectile, wizardImages, 'projectile');
   loadGameImage(WIZARD_ART.impact, impactImages, 'wizard');
-  loadGameImage(IMPACT_ART.ice, impactImages, 'ice');
-  loadGameImage(IMPACT_ART.toxic, impactImages, 'toxic');
+  loadGameImage(IMPACT_ART.frost, impactImages, 'frost');
+  loadGameImage(IMPACT_ART.plague, impactImages, 'plague');
 
   const IMPACT_CONFIG = {
     wizard: { size: 112, duration: 0.38 },
-    ice:    { size: 112, duration: 0.38 },
-    toxic:  { size: 116, duration: 0.42 }
+    frost:  { size: 112, duration: 0.38 },
+    plague: { size: 116, duration: 0.42 }
   };
 
   function imageReady(image) {
@@ -638,8 +638,8 @@
     if (!target || target.hp <= 0 || !units.includes(target)) return;
     applyDamageToUnit(target, p.damage, '#ff8b78', p.damageType || 'physical');
     if (p.type === 'wizard') spawnImpactEffect('wizard', target);
-    else if (p.type === 'frost') spawnImpactEffect('ice', target);
-    else if (p.type === 'plague') spawnImpactEffect('toxic', target);
+    else if (p.type === 'frost') spawnImpactEffect('frost', target);
+    else if (p.type === 'plague') spawnImpactEffect('plague', target);
     if (p.slow) target.slowTimer = Math.max(target.slowTimer, p.slow);
     if (p.poison) {
       target.poisonTimer = Math.max(target.poisonTimer || 0, p.poison);
