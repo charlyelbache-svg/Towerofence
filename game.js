@@ -276,6 +276,21 @@
   loadGameImage('assets/zombies/explosive/explosive_reference.png', referenceImages, 'bomber');
   loadGameImage('assets/zombies/toxic/toxic_reference.png', referenceImages, 'toxic');
 
+  // ---------- FONDO ILUSTRADO: NIVEL 1 ----------
+  // Cuatro capas independientes del Cementerio Maldito. Se cargan desde
+  // assets/backgrounds/level01/ y solo sustituyen el fondo del primer nivel.
+  // Las demás zonas conservan el fondo procedural que ya tenían.
+  const LEVEL1_BACKGROUND_ART = {
+    far: 'assets/backgrounds/level01/nivel01_capa01_fondo_lejano.png',
+    mid: 'assets/backgrounds/level01/nivel01_capa02_escenario_intermedio.png',
+    ground: 'assets/backgrounds/level01/nivel01_capa03_terreno_combate.png',
+    foreground: 'assets/backgrounds/level01/nivel01_capa04_primer_plano.png'
+  };
+  const level1BackgroundImages = Object.create(null);
+  Object.entries(LEVEL1_BACKGROUND_ART).forEach(([layer, path]) => {
+    loadGameImage(path, level1BackgroundImages, layer);
+  });
+
   // ---------- TORRES CON ARTE PNG ----------
   const ARCHER_ART = {
     tower: 'assets/towers/archer/archer_tower.png',
@@ -1073,7 +1088,49 @@
     if (stroke) { c.lineWidth = lineWidth; c.strokeStyle = stroke; c.stroke(); }
   }
 
+  function drawLevelOneBackground() {
+    const far = level1BackgroundImages.far;
+    const mid = level1BackgroundImages.mid;
+    const ground = level1BackgroundImages.ground;
+    const foreground = level1BackgroundImages.foreground;
+
+    // Si falta cualquier PNG, el primer nivel usa el fondo procedural de
+    // respaldo en vez de mostrar una composición incompleta.
+    if (![far, mid, ground, foreground].every(imageReady)) return false;
+
+    // Base opaca para las zonas transparentes de las cuatro ilustraciones.
+    const base = ctx.createLinearGradient(0, 0, 0, H);
+    base.addColorStop(0, '#101a35');
+    base.addColorStop(0.58, '#1b2a3d');
+    base.addColorStop(1, '#15251f');
+    ctx.fillStyle = base;
+    ctx.fillRect(0, 0, W, H);
+
+    // Capas 1 y 2: cielo/paisaje y arquitectura del cementerio.
+    // Se adaptan al lienzo panorámico actual del combate.
+    ctx.drawImage(far, 0, 0, W, H);
+    ctx.drawImage(mid, 0, 0, W, H);
+
+    // Capa 3: se baja ligeramente para que el centro del camino coincida
+    // con roadY(), donde caminan los zombis y se apoyan las torres.
+    ctx.drawImage(ground, 0, H * 0.13, W, H);
+
+    // Capa 4: solo la franja inferior funciona como primer plano cercano.
+    // Así no tapa el camino ni las unidades durante el combate.
+    const foregroundSourceY = 760;
+    const foregroundSourceHeight = 320;
+    const foregroundDestY = H * 0.81;
+    const foregroundDestHeight = H * 0.19;
+    ctx.drawImage(
+      foreground,
+      0, foregroundSourceY, foreground.naturalWidth, foregroundSourceHeight,
+      0, foregroundDestY, W, foregroundDestHeight
+    );
+    return true;
+  }
+
   function drawBackground() {
+    if (currentLevelIndex === 0 && drawLevelOneBackground()) return;
     const s = S, y = roadY();
     const palette = activeLevel.palette;
     const sky = ctx.createLinearGradient(0, 0, 0, H);
