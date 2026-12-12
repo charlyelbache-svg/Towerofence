@@ -14,6 +14,21 @@
   const restartBtn = $('restartBtn');
   const cards = [...document.querySelectorAll('.unit-card')];
 
+  // Pantallas y menús de la Fase 1: identidad, mapa, HUD y navegación.
+  const homeScreen = $('homeScreen');
+  const campaignScreen = $('campaignScreen');
+  const gameScreen = $('gameScreen');
+  const pauseOverlay = $('pauseOverlay');
+  const resultOverlay = $('resultOverlay');
+  const helpOverlay = $('helpOverlay');
+  const optionsOverlay = $('optionsOverlay');
+  const hudLevelName = $('hudLevelName');
+  const hudCampaignLabel = $('hudCampaignLabel');
+  const battleLevelLabel = $('battleLevelLabel');
+  const energyFill = $('energyFill');
+  const campaignProgressText = $('campaignProgressText');
+  const campaignProgressFill = $('campaignProgressFill');
+
   // Balance v8: el Caminante es económico; el Corredor mantiene su resistencia y gana por velocidad.
   // La campaña se prueba con combinaciones distintas: los niveles finales requieren especialización.
   const UNIT_TYPES = {
@@ -94,13 +109,113 @@
   const CHEAPEST_UNIT = 35;
   let W = 900, H = 300, dpr = 1, S = 0.65;
   let energy = 100, units = [], towers = [], projectiles = [], particles = [], floatingTexts = [], impactEffects = [];
-  let elapsed = 0, lastFrame = 0, paused = false, ended = false, outcome = '';
+  let elapsed = 0, lastFrame = 0, paused = true, ended = false, outcome = '';
   let spawnCooldown = Object.create(null), messageTimer = 0, finishTimer = 0, shake = 0;
   let backgroundSeed = 0;
   let currentLevelIndex = 0;
   let activeLevel = CAMPAIGN_LEVELS[0];
   const levelSelect = $('levelSelect');
   const levelSubtitleEl = $('levelSubtitle');
+  const SAVE_KEY = 'zombieRush_campaignProgress_v1';
+
+  function readCampaignProgress() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(SAVE_KEY) || '{}');
+      const completed = Array.isArray(saved.completedLevels)
+        ? saved.completedLevels.filter(n => Number.isInteger(n) && n >= 0 && n < CAMPAIGN_LEVELS.length)
+        : [];
+      const maxUnlocked = Number.isInteger(saved.maxUnlockedLevel)
+        ? Math.max(0, Math.min(CAMPAIGN_LEVELS.length - 1, saved.maxUnlockedLevel))
+        : 0;
+      return { maxUnlockedLevel: maxUnlocked, completedLevels: [...new Set(completed)] };
+    } catch (error) {
+      console.warn('[ZOMBIE RUSH] No se pudo leer el progreso local:', error);
+      return { maxUnlockedLevel: 0, completedLevels: [] };
+    }
+  }
+
+  let campaignProgress = readCampaignProgress();
+
+  function saveCampaignProgress() {
+    try {
+      localStorage.setItem(SAVE_KEY, JSON.stringify(campaignProgress));
+    } catch (error) {
+      console.warn('[ZOMBIE RUSH] No se pudo guardar el progreso local:', error);
+    }
+  }
+
+  function setActiveScreen(screenName) {
+    if (homeScreen) homeScreen.hidden = screenName !== 'home';
+    if (campaignScreen) campaignScreen.hidden = screenName !== 'campaign';
+    if (gameScreen) gameScreen.hidden = screenName !== 'game';
+  }
+
+  function hideModal(modal) {
+    if (modal) modal.hidden = true;
+  }
+
+  function hideAllModals() {
+    [pauseOverlay, resultOverlay, helpOverlay, optionsOverlay].forEach(hideModal);
+  }
+
+  function showModal(modal) {
+    if (!modal) return;
+    modal.hidden = false;
+    const focusable = modal.querySelector('button:not([disabled])');
+    if (focusable) window.setTimeout(() => focusable.focus(), 30);
+  }
+
+  function renderCampaignMap() {
+    const nodes = [...document.querySelectorAll('[data-campaign-level]')];
+    const completedCount = campaignProgress.completedLevels.length;
+    if (campaignProgressText) campaignProgressText.textContent = `${completedCount} / ${CAMPAIGN_LEVELS.length} ZONAS CONQUISTADAS`;
+    if (campaignProgressFill) campaignProgressFill.style.width = `${(completedCount / CAMPAIGN_LEVELS.length) * 100}%`;
+
+    nodes.forEach(button => {
+      const index = Number(button.dataset.campaignLevel);
+      const unlocked = index <= campaignProgress.maxUnlockedLevel;
+      const completed = campaignProgress.completedLevels.includes(index);
+      button.disabled = !unlocked;
+      button.classList.toggle('is-locked', !unlocked);
+      button.classList.toggle('is-completed', completed);
+      button.classList.toggle('is-available', unlocked && !completed);
+      const state = button.querySelector('.node-state');
+      if (state) state.textContent = completed ? 'CONQUISTADA' : unlocked ? 'DISPONIBLE' : 'BLOQUEADO';
+      button.setAttribute('aria-label', `${index + 1}. ${CAMPAIGN_LEVELS[index].name}. ${completed ? 'Conquistada' : unlocked ? 'Disponible' : 'Bloqueada'}`);
+    });
+
+    const quickButton = $('campaignQuickPlayBtn');
+    if (quickButton) {
+      const nextIndex = campaignProgress.maxUnlockedLevel;
+      const nextLevel = CAMPAIGN_LEVELS[nextIndex];
+      quickButton.querySelector('span').textContent = campaignProgress.completedLevels.length
+        ? `CONTINUAR · ZONA ${String(nextIndex + 1).padStart(2, '0')}`
+        : 'COMENZAR CAMPAÑA';
+      quickButton.setAttribute('aria-label', `Jugar ${nextLevel.name}`);
+    }
+    const hint = $('mapSelectedHint');
+    if (hint) hint.textContent = `${completedCount} DE ${CAMPAIGN_LEVELS.length} TERRITORIOS LIBERADOS`;
+  }
+
+  function openCampaignScreen() {
+    hideAllModals();
+    paused = true;
+    setActiveScreen('campaign');
+    renderCampaignMap();
+  }
+
+  function openHomeScreen() {
+    hideAllModals();
+    paused = true;
+    setActiveScreen('home');
+  }
+
+  function openPauseMenu() {
+    if (ended || gameScreen.hidden) return;
+    paused = true;
+    syncUI();
+    showModal(pauseOverlay);
+  }
 
   // ---------- RECURSOS PNG: spritesheets y retratos ----------
   // Los sprites se guardan en assets/ junto a game.js. Los zombis no usan
@@ -319,8 +434,15 @@
     currentLevelIndex = Math.max(0, Math.min(CAMPAIGN_LEVELS.length - 1, index));
     activeLevel = CAMPAIGN_LEVELS[currentLevelIndex];
     if (levelSelect) levelSelect.value = String(currentLevelIndex);
-    if (levelSubtitleEl) levelSubtitleEl.textContent = activeLevel.subtitle;
+    if (levelSubtitleEl) levelSubtitleEl.textContent = activeLevel.subtitle.replace(/^Nivel \d+ · /, '');
+    if (hudLevelName) hudLevelName.textContent = activeLevel.name;
+    if (hudCampaignLabel) hudCampaignLabel.textContent = `CAMPAÑA 01 · ZONA ${String(currentLevelIndex + 1).padStart(2, '0')}`;
+    if (battleLevelLabel) battleLevelLabel.textContent = `ZONA ${String(currentLevelIndex + 1).padStart(2, '0')} · ${activeLevel.name.toUpperCase()}`;
+    hideAllModals();
+    setActiveScreen('game');
     reset(showIntro);
+    // El canvas estaba oculto en el mapa: recalcular su tamaño al entrar a la batalla.
+    requestAnimationFrame(() => resize());
   }
 
   function reset(showIntro = true) {
@@ -338,13 +460,14 @@
     outcome = '';
     shake = 0;
     spawnCooldown = Object.create(null);
-    pauseBtn.textContent = 'Ⅱ';
-    pauseBtn.setAttribute('aria-label', 'Pausar partida');
+    pauseBtn.textContent = '☰';
+    pauseBtn.setAttribute('aria-label', 'Abrir menú de partida');
     statusEl.textContent = `NIVEL ${currentLevelIndex + 1} · ${activeLevel.name.toUpperCase()}`;
     $('tipText').textContent = 'Consejo: combina unidades y aprovecha las resistencias.';
     restartBtn.textContent = '↻ Reiniciar nivel';
     messageEl.classList.remove('show');
-    if (showIntro) showMessage(`NIVEL ${currentLevelIndex + 1} · ${activeLevel.name.toUpperCase()}`, 2600);
+    hideAllModals();
+    if (showIntro) showMessage(`ZONA ${String(currentLevelIndex + 1).padStart(2, '0')} · ${activeLevel.name.toUpperCase()}`, 2400);
     syncUI();
   }
 
@@ -354,6 +477,7 @@
     energyEl.textContent = Math.floor(energy);
     towersEl.textContent = liveTowers().length;
     hordeEl.textContent = units.length;
+    if (energyFill) energyFill.style.width = `${Math.max(0, Math.min(100, (energy / 300) * 100))}%`;
     cards.forEach(card => {
       const spec = UNIT_TYPES[card.dataset.unit];
       card.disabled = ended || paused || energy < spec.cost || units.length >= MAX_UNITS;
@@ -387,23 +511,63 @@
   }
 
   cards.forEach(card => card.addEventListener('click', () => spawn(card.dataset.unit)));
-  pauseBtn.addEventListener('click', () => {
-    if (ended) return;
-    paused = !paused;
-    pauseBtn.textContent = paused ? '▶' : 'Ⅱ';
-    pauseBtn.setAttribute('aria-label', paused ? 'Continuar partida' : 'Pausar partida');
-    statusEl.textContent = paused ? 'PARTIDA EN PAUSA' : '¡La batalla continúa!';
-    showMessage(paused ? 'PAUSA' : '¡A POR ELLOS!', 1200);
-    syncUI();
-  });
+  pauseBtn.addEventListener('click', openPauseMenu);
+
   restartBtn.addEventListener('click', () => {
     if (ended && outcome === 'victory' && currentLevelIndex < CAMPAIGN_LEVELS.length - 1) {
       startLevel(currentLevelIndex + 1);
     } else {
-      reset();
+      startLevel(currentLevelIndex, false);
     }
   });
   if (levelSelect) levelSelect.addEventListener('change', () => startLevel(Number(levelSelect.value)));
+
+  // Navegación principal.
+  $('homePlayBtn').addEventListener('click', () => { setActiveScreen('campaign'); renderCampaignMap(); });
+  $('homeHowBtn').addEventListener('click', () => showModal(helpOverlay));
+  $('openOptionsBtn').addEventListener('click', () => showModal(optionsOverlay));
+  $('campaignBackBtn').addEventListener('click', openHomeScreen);
+  $('campaignQuickPlayBtn').addEventListener('click', () => startLevel(campaignProgress.maxUnlockedLevel));
+  document.querySelectorAll('[data-campaign-level]').forEach(button => {
+    button.addEventListener('click', () => {
+      const index = Number(button.dataset.campaignLevel);
+      if (index <= campaignProgress.maxUnlockedLevel) startLevel(index);
+    });
+  });
+
+  // Menú de pausa y acciones posteriores a la partida.
+  $('continueGameBtn').addEventListener('click', () => {
+    hideModal(pauseOverlay);
+    paused = false;
+    syncUI();
+    showMessage('¡LA BATALLA CONTINÚA!', 1100);
+  });
+  $('pauseRestartBtn').addEventListener('click', () => startLevel(currentLevelIndex, false));
+  $('pauseCampaignBtn').addEventListener('click', openCampaignScreen);
+  $('pauseHomeBtn').addEventListener('click', openHomeScreen);
+  $('resultNextBtn').addEventListener('click', () => {
+    if (outcome === 'victory' && currentLevelIndex < CAMPAIGN_LEVELS.length - 1) startLevel(currentLevelIndex + 1);
+    else openCampaignScreen();
+  });
+  $('resultRetryBtn').addEventListener('click', () => startLevel(currentLevelIndex, false));
+  $('resultMapBtn').addEventListener('click', openCampaignScreen);
+
+  // Ayuda/opciones: cierres accesibles y pantalla completa si el navegador la permite.
+  document.querySelectorAll('[data-close-modal]').forEach(button => {
+    button.addEventListener('click', () => hideModal($(button.dataset.closeModal)));
+  });
+  [helpOverlay, optionsOverlay].forEach(modal => {
+    modal.addEventListener('click', event => { if (event.target === modal) hideModal(modal); });
+  });
+  $('fullscreenBtn').addEventListener('click', async () => {
+    try {
+      if (!document.fullscreenElement) await document.documentElement.requestFullscreen();
+      else await document.exitFullscreen();
+      $('fullscreenBtn').textContent = document.fullscreenElement ? 'DESACTIVAR' : 'ACTIVAR';
+    } catch (error) {
+      showMessage('Tu navegador no permite cambiar a pantalla completa desde aquí.', 2200);
+    }
+  });
 
   function addFloatText(x, y, text, color = '#fff') {
     floatingTexts.push({ x, y, text, color, life: 1.0, maxLife: 1.0 });
@@ -804,19 +968,55 @@
     if (ended) return;
     ended = true;
     outcome = result;
+    paused = true;
+    hideModal(pauseOverlay);
+
+    const title = $('resultTitle');
+    const description = $('resultDescription');
+    const kicker = $('resultKicker');
+    const nextButton = $('resultNextBtn');
+    const retryButton = $('resultRetryBtn');
+    const levelNumber = $('resultLevelNumber');
+    const towersRemaining = $('resultTowersRemaining');
+    const isFinal = currentLevelIndex === CAMPAIGN_LEVELS.length - 1;
+
+    if (levelNumber) levelNumber.textContent = String(currentLevelIndex + 1).padStart(2, '0');
+    if (towersRemaining) towersRemaining.textContent = String(liveTowers().length);
+
     if (result === 'victory') {
-      const isFinal = currentLevelIndex === CAMPAIGN_LEVELS.length - 1;
+      campaignProgress.completedLevels = [...new Set([...campaignProgress.completedLevels, currentLevelIndex])].sort((a, b) => a - b);
+      if (currentLevelIndex < CAMPAIGN_LEVELS.length - 1) {
+        campaignProgress.maxUnlockedLevel = Math.max(campaignProgress.maxUnlockedLevel, currentLevelIndex + 1);
+      }
+      saveCampaignProgress();
+      renderCampaignMap();
       statusEl.textContent = isFinal ? '¡CEMENTERIO COMPLETADO!' : '¡VICTORIA!';
       $('tipText').textContent = isFinal ? 'Has derrotado al Guardián del Sepulcro.' : 'La horda ha conquistado esta zona.';
       restartBtn.textContent = isFinal ? '↻ Repetir nivel' : 'Siguiente nivel →';
+      if (title) title.textContent = isFinal ? 'CEMENTERIO CONQUISTADO' : 'ZONA CONQUISTADA';
+      if (description) description.textContent = isFinal
+        ? 'El Guardián del Sepulcro ha caído. La campaña del cementerio está completa.'
+        : `${activeLevel.name} ha caído. El siguiente territorio ya está abierto en el mapa.`;
+      if (kicker) kicker.textContent = 'INFORME DE VICTORIA';
+      if (nextButton) {
+        nextButton.hidden = isFinal;
+        nextButton.querySelector('span').textContent = 'SIGUIENTE ZONA';
+      }
+      if (retryButton) retryButton.textContent = isFinal ? 'REPETIR CAMPAÑA' : 'REPETIR ZONA';
       showMessage(isFinal ? '¡EL GUARDIÁN HA CAÍDO! · CEMENTERIO COMPLETADO' : `¡${activeLevel.name.toUpperCase()} CONQUISTADO!`, 4200);
     } else {
       statusEl.textContent = 'HORDA ELIMINADA';
       $('tipText').textContent = 'La horda ha sido derrotada. Cambia tu combinación y vuelve a intentarlo.';
       restartBtn.textContent = '↻ Reintentar nivel';
+      if (title) title.textContent = 'LA HORDA HA CAÍDO';
+      if (description) description.textContent = 'No quedan unidades ni energía suficiente. Reorganiza tu estrategia y vuelve a intentarlo.';
+      if (kicker) kicker.textContent = 'INFORME DE DERROTA';
+      if (nextButton) nextButton.hidden = true;
+      if (retryButton) retryButton.textContent = 'VOLVER A INTENTAR';
       showMessage('TE HAS QUEDADO SIN ZOMBIS Y SIN ENERGÍA', 4200);
     }
     syncUI();
+    showModal(resultOverlay);
   }
 
   function checkDefeat() {
@@ -1593,27 +1793,7 @@
     ctx.globalAlpha=1;ctx.textAlign='left';
   }
 
-  function drawEndOverlay() {
-    if(!ended && !paused)return;
-    ctx.fillStyle='rgba(9,14,25,.66)';ctx.fillRect(0,0,W,H);
-    const boxW=Math.min(W*.72,560*S),boxH=Math.min(H*.52,230*S),x=(W-boxW)/2,y=(H-boxH)/2;
-    rr(ctx,x,y,boxW,boxH,17*S,'#263248','#e2c47e',2.5*S);
-    ctx.textAlign='center';
-    if(paused && !ended){
-      ctx.fillStyle='#f6d991';ctx.font=`1000 ${Math.max(22,30*S)}px system-ui`;ctx.fillText('PARTIDA EN PAUSA',W/2,y+boxH*.43);
-      ctx.fillStyle='#e3e8ef';ctx.font=`700 ${Math.max(11,14*S)}px system-ui`;ctx.fillText('Pulsa ▶ para continuar',W/2,y+boxH*.65);
-    }else{
-      ctx.fillStyle=outcome==='victory'?'#ffe18d':'#ffaaa0';ctx.font=`1000 ${Math.max(22,30*S)}px system-ui`;
-      const finalCampaign = currentLevelIndex === CAMPAIGN_LEVELS.length - 1;
-      ctx.fillText(outcome==='victory'?(finalCampaign?'¡CEMENTERIO CONQUISTADO!':'¡NIVEL COMPLETADO!'):'¡HORDA DERROTADA!',W/2,y+boxH*.35);
-      ctx.fillStyle='#f5f1e7';ctx.font=`700 ${Math.max(11,14*S)}px system-ui`;
-      const detail = outcome === 'victory' ? (finalCampaign ? 'El Guardián del Sepulcro ha sido derrotado.' : `${activeLevel.name} ha caído.`) : 'Te has quedado sin zombis y sin energía.';
-      ctx.fillText(detail,W/2,y+boxH*.55);
-      ctx.fillStyle='#c4cfde';ctx.font=`600 ${Math.max(10,12*S)}px system-ui`;
-      ctx.fillText(outcome==='victory'?(finalCampaign?'Pulsa para repetir el nivel final.':'Pulsa «Siguiente nivel» para continuar.'):'Pulsa «Reintentar nivel» para volver a jugar.',W/2,y+boxH*.76);
-    }
-    ctx.textAlign='left';
-  }
+  function drawEndOverlay() { /* Los estados finales se muestran con menús HTML accesibles. */ }
 
   function render() {
     ctx.save();
@@ -1636,10 +1816,14 @@
     requestAnimationFrame(loop);
   }
 
-  resize();
   if (levelSelect) {
     levelSelect.innerHTML = CAMPAIGN_LEVELS.map((level, index) => `<option value="${index}">${index + 1}. ${level.name}</option>`).join('');
   }
-  startLevel(0, true);
+  // Arranque en el menú principal: la partida no comienza hasta elegir una zona.
+  setActiveScreen('home');
+  hideAllModals();
+  renderCampaignMap();
+  resize();
+  paused = true;
   requestAnimationFrame(loop);
 })();

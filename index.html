@@ -3,84 +3,172 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-  <meta name="theme-color" content="#11182a">
-  <meta name="description" content="ZOMBIE RUSH — Campaña 1: El Cementerio Maldito">
-  <title>ZOMBIE RUSH — El Cementerio Maldito</title>
+  <meta name="theme-color" content="#101522">
+  <meta name="description" content="ZOMBIE RUSH — Dirige la horda. Derriba las defensas. Conquista el cementerio.">
+  <title>ZOMBIE RUSH — La horda despierta</title>
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-  <main class="game-shell">
-    <header class="topbar">
-      <div class="brand">
-        <div class="brand-mark" aria-hidden="true"><span>ZR</span></div>
-        <div class="brand-copy"><strong>ZOMBIE RUSH</strong><small>CAMPAÑA 01 · EL CEMENTERIO MALDITO</small></div>
+  <!-- PANTALLA DE INICIO -->
+  <section id="homeScreen" class="app-screen home-screen" aria-labelledby="homeTitle">
+    <header class="menu-topbar">
+      <a class="brand-lockup" href="#inicio" aria-label="ZOMBIE RUSH inicio">
+        <span class="brand-emblem">ZR</span>
+        <span class="brand-words"><strong>ZOMBIE RUSH</strong><small>LA HORDA DESPIERTA</small></span>
+      </a>
+      <button id="openOptionsBtn" class="subtle-button" type="button"><span aria-hidden="true">⚙</span> Opciones</button>
+    </header>
+
+    <main class="home-content">
+      <div class="home-copy">
+        <div class="eyebrow"><span class="eyebrow-line"></span> UNA CAMPAÑA DE CONQUISTA</div>
+        <h1 id="homeTitle">LOS MUERTOS<br><em>CAMINAN.</em></h1>
+        <p class="home-lead">Las torres protegen el último refugio de los vivos. Tú controlas lo que viene desde la oscuridad.</p>
+        <div class="home-actions">
+          <button id="homePlayBtn" class="primary-button" type="button"><span>ENTRAR A LA CAMPAÑA</span><b aria-hidden="true">➜</b></button>
+          <button id="homeHowBtn" class="secondary-button" type="button">CÓMO JUGAR</button>
+        </div>
+        <div class="home-footnote"><span class="status-pip"></span> CAMPAÑA 01 · EL CEMENTERIO MALDITO</div>
       </div>
-      <div class="level-control">
-        <label for="levelSelect">NIVEL</label>
-        <select id="levelSelect" aria-label="Seleccionar nivel de la campaña">
-          <option value="0">1. El Cementerio Maldito</option>
-          <option value="1">2. Entrada de las Criptas</option>
-          <option value="2">3. Patio de las Lápidas</option>
-          <option value="3">4. Mausoleo de la Peste</option>
-          <option value="4">5. Capilla de los Cuervos</option>
-          <option value="5">6. Sepulcro del Guardián</option>
-        </select>
+      <div class="home-art" aria-hidden="true">
+        <div class="moon-halo"></div>
+        <div class="grave-mist mist-a"></div><div class="grave-mist mist-b"></div>
+        <div class="grave-silhouette grave-one"><i></i></div>
+        <div class="grave-silhouette grave-two"><i></i></div>
+        <div class="grave-silhouette grave-three"><i></i></div>
+        <div class="hero-zombie"><span class="hero-eye eye-one"></span><span class="hero-eye eye-two"></span><span class="hero-jaw"></span></div>
+        <div class="home-art-caption"><b>EL CEMENTERIO MALDITO</b><span>SEIS ZONAS · UNA SOLA HORDA</span></div>
       </div>
-      <div class="stats" aria-live="polite">
-        <div class="stat energy-stat"><span class="stat-symbol">✦</span><div><b id="energy">180</b><small>ENERGÍA</small></div></div>
-        <div class="stat"><span class="stat-symbol">♜</span><div><b id="towersLeft">5</b><small>DEFENSAS</small></div></div>
-        <div class="stat"><span class="stat-symbol">☠</span><div><b id="hordeCount">0</b><small>HORDA</small></div></div>
+    </main>
+    <footer class="home-footer"><span>ESTRATEGIA · SUPERVIVENCIA · CONQUISTA</span><span>© ZOMBIE RUSH</span></footer>
+  </section>
+
+  <!-- MAPA DE CAMPAÑA -->
+  <section id="campaignScreen" class="app-screen campaign-screen" aria-labelledby="campaignTitle" hidden>
+    <header class="campaign-topbar">
+      <button id="campaignBackBtn" class="back-button" type="button" aria-label="Volver al inicio">←</button>
+      <div class="campaign-brand"><span class="brand-emblem small-emblem">ZR</span><span><strong>MAPA DE CAMPAÑA</strong><small>CAMPAÑA 01 · EL CEMENTERIO MALDITO</small></span></div>
+      <div class="campaign-progress"><span id="campaignProgressText">0 / 6 ZONAS CONQUISTADAS</span><div class="progress-track"><i id="campaignProgressFill"></i></div></div>
+    </header>
+
+    <main class="campaign-layout">
+      <aside class="campaign-intro">
+        <div class="eyebrow"><span class="eyebrow-line"></span> FRONTERA DE LOS VIVOS</div>
+        <h1 id="campaignTitle">EL CEMENTERIO<br><em>MALDITO</em></h1>
+        <p>Seis territorios separan a tu horda del último bastión. Cada zona presenta nuevas defensas y exige una estrategia distinta.</p>
+        <div class="campaign-legend"><span><i class="legend-dot available"></i> Disponible</span><span><i class="legend-dot completed"></i> Conquistada</span><span><i class="legend-dot locked"></i> Bloqueada</span></div>
+        <button id="campaignQuickPlayBtn" class="primary-button map-play-button" type="button"><span>CONTINUAR CAMPAÑA</span><b aria-hidden="true">➜</b></button>
+        <div class="campaign-note">CONQUISTA UNA ZONA PARA ABRIR LA SIGUIENTE</div>
+      </aside>
+
+      <div class="campaign-map-panel">
+        <div class="map-panel-heading"><span>RUTA DE INVASIÓN</span><span class="map-coordinate">SECTOR 01 — 06</span></div>
+        <div class="campaign-map" id="campaignNodes">
+          <div class="map-route route-one"></div><div class="map-route route-two"></div><div class="map-route route-three"></div>
+          <button class="campaign-node node-one" data-campaign-level="0" type="button"><span class="node-number">01</span><span class="node-icon">☠</span><strong>El Cementerio<br>Maldito</strong><small>EL DESPERTAR</small><i class="node-state">DISPONIBLE</i></button>
+          <button class="campaign-node node-two" data-campaign-level="1" type="button"><span class="node-number">02</span><span class="node-icon">▤</span><strong>Entrada de<br>las Criptas</strong><small>LA PRIMERA BARRERA</small><i class="node-state">BLOQUEADO</i></button>
+          <button class="campaign-node node-three" data-campaign-level="2" type="button"><span class="node-number">03</span><span class="node-icon">❄</span><strong>Patio de<br>las Lápidas</strong><small>FRÍO ETERNO</small><i class="node-state">BLOQUEADO</i></button>
+          <button class="campaign-node node-four" data-campaign-level="3" type="button"><span class="node-number">04</span><span class="node-icon">☣</span><strong>Mausoleo<br>de la Peste</strong><small>TIERRA CONTAMINADA</small><i class="node-state">BLOQUEADO</i></button>
+          <button class="campaign-node node-five" data-campaign-level="4" type="button"><span class="node-number">05</span><span class="node-icon">♜</span><strong>Capilla de<br>los Cuervos</strong><small>LA ÚLTIMA VIGILIA</small><i class="node-state">BLOQUEADO</i></button>
+          <button class="campaign-node node-six" data-campaign-level="5" type="button"><span class="node-number">06</span><span class="node-icon">♛</span><strong>Sepulcro<br>del Guardián</strong><small>EL JUICIO FINAL</small><i class="node-state">BLOQUEADO</i></button>
+        </div>
+        <div class="map-panel-footer"><span>✦ Cada victoria desbloquea el siguiente territorio.</span><span id="mapSelectedHint">SELECCIONA UNA ZONA DISPONIBLE</span></div>
       </div>
-      <button id="pauseBtn" class="icon-button" type="button" aria-label="Pausar partida" title="Pausar">Ⅱ</button>
+    </main>
+  </section>
+
+  <!-- PANTALLA DE JUEGO / HUD -->
+  <main id="gameScreen" class="game-shell" hidden>
+    <header class="game-topbar">
+      <div class="game-brand"><span class="brand-emblem game-emblem">ZR</span><span class="game-brand-copy"><strong>ZOMBIE RUSH</strong><small id="hudCampaignLabel">CAMPAÑA 01 · CEMENTERIO MALDITO</small></span></div>
+      <div class="hud-level"><small>EN OPERACIÓN</small><strong id="hudLevelName">El Cementerio Maldito</strong><span id="statusText">Nivel 1 · 5 defensas</span></div>
+      <div class="hud-resources" aria-live="polite">
+        <div class="hud-stat energy-hud"><span class="hud-icon">✦</span><div class="hud-stat-copy"><small>ENERGÍA</small><strong id="energy">180</strong><div class="energy-track"><i id="energyFill"></i></div></div></div>
+        <div class="hud-stat"><span class="hud-icon shield-icon">♜</span><div class="hud-stat-copy"><small>DEFENSAS</small><strong id="towersLeft">5</strong></div></div>
+        <div class="hud-stat"><span class="hud-icon skull-icon">☠</span><div class="hud-stat-copy"><small>HORDA</small><strong id="hordeCount">0</strong></div></div>
+      </div>
+      <button id="pauseBtn" class="hud-menu-button" type="button" aria-label="Abrir menú de partida" title="Menú">☰</button>
     </header>
 
     <section class="battle-wrap" aria-label="Campo de batalla">
-      <div class="battle-heading">
-        <span><i class="live-dot"></i> CAMPO DE BATALLA</span>
-        <span id="statusText">Nivel 1 · 5 defensas</span>
-      </div>
+      <div class="battle-heading"><span><i class="live-dot"></i> CAMPO DE BATALLA</span><span id="battleLevelLabel">ZONA 01 · EL CEMENTERIO MALDITO</span></div>
       <canvas id="battlefield" aria-label="Cementerio y combate de ZOMBIE RUSH"></canvas>
       <div id="message" class="message" role="status" aria-live="polite"></div>
     </section>
 
     <section class="army-panel" aria-label="Despliegue de unidades">
       <div class="panel-heading">
-        <div><strong>DESPLIEGA TU HORDA</strong><small id="levelSubtitle">Nivel 1 · Aprende a romper la primera línea de defensas.</small></div>
-        <div class="panel-tip">✦ Destruye defensas para recuperar energía</div>
+        <div class="army-title"><span class="army-mark">☠</span><div><strong>DESPLIEGA TU HORDA</strong><small id="levelSubtitle">Aprende a romper la primera línea de defensas.</small></div></div>
+        <div class="panel-tip"><span>✦</span> Destruye defensas para recuperar energía</div>
       </div>
       <div class="unit-cards">
-        <button class="unit-card" data-unit="walker" type="button">
-          <canvas class="unit-art" data-portrait="walker" width="96" height="92" aria-hidden="true"></canvas>
-          <span class="unit-meta"><b class="unit-name">Caminante</b><strong class="unit-cost">✦ 35</strong><small>Básico · Apoyo</small></span>
-        </button>
-        <button class="unit-card" data-unit="runner" type="button">
-          <canvas class="unit-art" data-portrait="runner" width="96" height="92" aria-hidden="true"></canvas>
-          <span class="unit-meta"><b class="unit-name">Corredor</b><strong class="unit-cost">✦ 60</strong><small>Rápido · Resistente</small></span>
-        </button>
-        <button class="unit-card" data-unit="armored" type="button">
-          <canvas class="unit-art" data-portrait="armored" width="96" height="92" aria-hidden="true"></canvas>
-          <span class="unit-meta"><b class="unit-name">Blindado</b><strong class="unit-cost">✦ 95</strong><small>Tanque · Físico</small></span>
-        </button>
-        <button class="unit-card" data-unit="giant" type="button">
-          <canvas class="unit-art" data-portrait="giant" width="96" height="92" aria-hidden="true"></canvas>
-          <span class="unit-meta"><b class="unit-name">Gigante</b><strong class="unit-cost">✦ 185</strong><small>Colosal · Lento</small></span>
-        </button>
-        <button class="unit-card" data-unit="bomber" type="button">
-          <canvas class="unit-art" data-portrait="bomber" width="96" height="92" aria-hidden="true"></canvas>
-          <span class="unit-meta"><b class="unit-name">Explosivo</b><strong class="unit-cost">✦ 120</strong><small>Detonación · Área</small></span>
-        </button>
-        <button class="unit-card" data-unit="toxic" type="button">
-          <canvas class="unit-art" data-portrait="toxic" width="96" height="92" aria-hidden="true"></canvas>
-          <span class="unit-meta"><b class="unit-name">Tóxico</b><strong class="unit-cost">✦ 105</strong><small>Veneno · Desgaste</small></span>
-        </button>
+        <button class="unit-card" data-unit="walker" type="button"><canvas class="unit-art" data-portrait="walker" width="96" height="92" aria-hidden="true"></canvas><span class="unit-meta"><b class="unit-name">Caminante</b><strong class="unit-cost">✦ 35</strong><small>Básico · Apoyo</small></span></button>
+        <button class="unit-card" data-unit="runner" type="button"><canvas class="unit-art" data-portrait="runner" width="96" height="92" aria-hidden="true"></canvas><span class="unit-meta"><b class="unit-name">Corredor</b><strong class="unit-cost">✦ 60</strong><small>Rápido · Resistente</small></span></button>
+        <button class="unit-card" data-unit="armored" type="button"><canvas class="unit-art" data-portrait="armored" width="96" height="92" aria-hidden="true"></canvas><span class="unit-meta"><b class="unit-name">Blindado</b><strong class="unit-cost">✦ 95</strong><small>Tanque · Físico</small></span></button>
+        <button class="unit-card" data-unit="giant" type="button"><canvas class="unit-art" data-portrait="giant" width="96" height="92" aria-hidden="true"></canvas><span class="unit-meta"><b class="unit-name">Gigante</b><strong class="unit-cost">✦ 185</strong><small>Colosal · Lento</small></span></button>
+        <button class="unit-card" data-unit="bomber" type="button"><canvas class="unit-art" data-portrait="bomber" width="96" height="92" aria-hidden="true"></canvas><span class="unit-meta"><b class="unit-name">Explosivo</b><strong class="unit-cost">✦ 120</strong><small>Detonación · Área</small></span></button>
+        <button class="unit-card" data-unit="toxic" type="button"><canvas class="unit-art" data-portrait="toxic" width="96" height="92" aria-hidden="true"></canvas><span class="unit-meta"><b class="unit-name">Tóxico</b><strong class="unit-cost">✦ 105</strong><small>Veneno · Desgaste</small></span></button>
       </div>
-      <footer class="bottom-bar">
-        <span id="tipText">Consejo: combina unidades y aprovecha las resistencias.</span>
-        <button id="restartBtn" type="button">↻ Reiniciar nivel</button>
-      </footer>
+      <footer class="bottom-bar"><span id="tipText">Consejo: combina unidades y aprovecha las resistencias.</span><button id="restartBtn" type="button">↻ Reiniciar nivel</button></footer>
     </section>
+    <select id="levelSelect" class="visually-hidden" aria-label="Seleccionar nivel"></select>
   </main>
+
+  <!-- MENÚ DE PAUSA -->
+  <div id="pauseOverlay" class="modal-backdrop" hidden>
+    <section class="modal-card pause-card" role="dialog" aria-modal="true" aria-labelledby="pauseTitle">
+      <div class="modal-kicker">ZOMBIE RUSH · EN PAUSA</div><h2 id="pauseTitle">REAGRUPA<br><em>LA HORDA</em></h2>
+      <p>La batalla está detenida. Decide cómo continuar la invasión.</p>
+      <div class="modal-actions vertical-actions">
+        <button id="continueGameBtn" class="primary-button" type="button"><span>CONTINUAR BATALLA</span><b>➜</b></button>
+        <button id="pauseRestartBtn" class="secondary-button" type="button">REINICIAR ZONA</button>
+        <button id="pauseCampaignBtn" class="secondary-button" type="button">VOLVER AL MAPA</button>
+        <button id="pauseHomeBtn" class="text-button" type="button">SALIR AL INICIO</button>
+      </div>
+    </section>
+  </div>
+
+  <!-- RESULTADO DE LA PARTIDA -->
+  <div id="resultOverlay" class="modal-backdrop" hidden>
+    <section class="modal-card result-card" role="dialog" aria-modal="true" aria-labelledby="resultTitle">
+      <div id="resultKicker" class="modal-kicker">INFORME DE CAMPAÑA</div><h2 id="resultTitle">ZONA CONQUISTADA</h2>
+      <p id="resultDescription">La horda ha destruido todas las defensas.</p>
+      <div class="result-summary"><span>ZONA <b id="resultLevelNumber">01</b></span><span>DEFENSAS RESTANTES <b id="resultTowersRemaining">0</b></span></div>
+      <div class="modal-actions result-actions">
+        <button id="resultNextBtn" class="primary-button" type="button"><span>SIGUIENTE ZONA</span><b>➜</b></button>
+        <button id="resultRetryBtn" class="secondary-button" type="button">REINTENTAR</button>
+        <button id="resultMapBtn" class="text-button" type="button">VOLVER AL MAPA</button>
+      </div>
+    </section>
+  </div>
+
+  <!-- AYUDA -->
+  <div id="helpOverlay" class="modal-backdrop" hidden>
+    <section class="modal-card info-card" role="dialog" aria-modal="true" aria-labelledby="helpTitle">
+      <button class="modal-close" data-close-modal="helpOverlay" type="button" aria-label="Cerrar">×</button>
+      <div class="modal-kicker">GUÍA RÁPIDA</div><h2 id="helpTitle">CÓMO JUGAR</h2>
+      <div class="help-steps">
+        <article><b>01</b><div><strong>Elige tu horda</strong><p>Despliega zombis desde las tarjetas inferiores. Cada unidad cuesta energía.</p></div></article>
+        <article><b>02</b><div><strong>Rompe las defensas</strong><p>Tus unidades avanzan automáticamente. Destruir torres devuelve energía.</p></div></article>
+        <article><b>03</b><div><strong>Combina habilidades</strong><p>Armaduras, velocidad, explosiones, veneno y magia tienen funciones diferentes.</p></div></article>
+        <article><b>04</b><div><strong>Conquista el territorio</strong><p>Destruye todas las defensas de la zona para desbloquear la siguiente.</p></div></article>
+      </div>
+      <button class="primary-button full-button" data-close-modal="helpOverlay" type="button"><span>ENTENDIDO</span><b>✓</b></button>
+    </section>
+  </div>
+
+  <!-- OPCIONES -->
+  <div id="optionsOverlay" class="modal-backdrop" hidden>
+    <section class="modal-card info-card options-card" role="dialog" aria-modal="true" aria-labelledby="optionsTitle">
+      <button class="modal-close" data-close-modal="optionsOverlay" type="button" aria-label="Cerrar">×</button>
+      <div class="modal-kicker">CONFIGURACIÓN</div><h2 id="optionsTitle">OPCIONES</h2>
+      <div class="option-row"><div><strong>Pantalla completa</strong><small>Amplía el campo de batalla cuando el navegador lo permita.</small></div><button id="fullscreenBtn" class="option-action" type="button">ACTIVAR</button></div>
+      <div class="option-row"><div><strong>Progreso de campaña</strong><small>El avance se guarda en este dispositivo.</small></div><span class="option-status">GUARDADO LOCAL</span></div>
+      <button class="primary-button full-button" data-close-modal="optionsOverlay" type="button"><span>LISTO</span><b>✓</b></button>
+    </section>
+  </div>
+
   <div class="portrait-tip" aria-hidden="true"><div class="rotate-icon">▱</div><strong>Gira tu teléfono</strong><span>ZOMBIE RUSH se juega en horizontal</span></div>
-  <script src="game.js?v=11"></script>
+  <script src="game.js?v=12"></script>
 </body>
 </html>
