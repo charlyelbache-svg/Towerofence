@@ -291,6 +291,20 @@
     loadGameImage(path, level1BackgroundImages, layer);
   });
 
+  // ---------- FONDO ILUSTRADO: NIVEL 2 ----------
+  // Capas panorámicas de La Entrada de las Criptas. Cada PNG conserva su
+  // proporción: se muestra una ventana horizontal de la imagen, sin deformarla.
+  const LEVEL2_BACKGROUND_ART = {
+    far: 'assets/backgrounds/level02/nivel02_capa01_fondo_lejano.png',
+    mid: 'assets/backgrounds/level02/nivel02_capa02_escenario_intermedio.png',
+    ground: 'assets/backgrounds/level02/nivel02_capa03_terreno_combate.png',
+    foreground: 'assets/backgrounds/level02/nivel02_capa04_primer_plano.png'
+  };
+  const level2BackgroundImages = Object.create(null);
+  Object.entries(LEVEL2_BACKGROUND_ART).forEach(([layer, path]) => {
+    loadGameImage(path, level2BackgroundImages, layer);
+  });
+
   // ---------- TORRES CON ARTE PNG ----------
   const ARCHER_ART = {
     tower: 'assets/towers/archer/archer_tower.png',
@@ -1129,8 +1143,52 @@
     return true;
   }
 
+  function drawLevelTwoBackground() {
+    const far = level2BackgroundImages.far;
+    const mid = level2BackgroundImages.mid;
+    const ground = level2BackgroundImages.ground;
+    const foreground = level2BackgroundImages.foreground;
+
+    // No mezclar capas incompletas: si falta un PNG, se conserva el fondo
+    // procedural original de respaldo para este nivel.
+    if (![far, mid, ground, foreground].every(imageReady)) return false;
+
+    const base = ctx.createLinearGradient(0, 0, 0, H);
+    base.addColorStop(0, '#101b35');
+    base.addColorStop(0.62, '#1b2c40');
+    base.addColorStop(1, '#15221f');
+    ctx.fillStyle = base;
+    ctx.fillRect(0, 0, W, H);
+
+    // El recorte mantiene la misma relación de aspecto que el canvas.
+    // No se estira una imagen 16:9 para convertirla en una tira ultraancha.
+    const drawPanoramicSlice = (image, sourceY) => {
+      const sourceHeight = Math.min(
+        image.naturalHeight,
+        image.naturalWidth * (H / W)
+      );
+      const maxY = Math.max(0, image.naturalHeight - sourceHeight);
+      const y = Math.max(0, Math.min(maxY, sourceY));
+      ctx.drawImage(
+        image,
+        0, y, image.naturalWidth, sourceHeight,
+        0, 0, W, H
+      );
+    };
+
+    // Capa lejana: conserva luna, cielo y silueta del castillo.
+    drawPanoramicSlice(far, 35);
+    // Las tres capas cercanas se alinean con la franja inferior de sus PNG.
+    const bottomSliceY = Math.max(0, mid.naturalHeight - mid.naturalWidth * (H / W));
+    drawPanoramicSlice(mid, bottomSliceY);
+    drawPanoramicSlice(ground, Math.max(0, ground.naturalHeight - ground.naturalWidth * (H / W)));
+    drawPanoramicSlice(foreground, Math.max(0, foreground.naturalHeight - foreground.naturalWidth * (H / W)));
+    return true;
+  }
+
   function drawBackground() {
     if (currentLevelIndex === 0 && drawLevelOneBackground()) return;
+    if (currentLevelIndex === 1 && drawLevelTwoBackground()) return;
     const s = S, y = roadY();
     const palette = activeLevel.palette;
     const sky = ctx.createLinearGradient(0, 0, 0, H);
